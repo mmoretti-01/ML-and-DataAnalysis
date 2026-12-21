@@ -1,4 +1,5 @@
 import numpy as np
+from cpp.bridge import rolling_correlation as cpp_rolling_correlation
 
 
 def rolling_correlation(first_returns, second_returns, window):
@@ -17,16 +18,7 @@ def rolling_correlation(first_returns, second_returns, window):
     if not isinstance(window, (int, np.integer)) or window < 2:
         raise ValueError("window must be an integer of at least 2")
 
-    correlations = []
-    for start in range(len(first_returns) - window + 1):
-        first_window = first_returns[start : start + window]
-        second_window = second_returns[start : start + window]
+    if len(first_returns) < window:
+        return np.empty(0, dtype=float)
 
-        if not np.all(np.isfinite(first_window)) or not np.all(np.isfinite(second_window)):
-            correlations.append(np.nan)
-        elif np.std(first_window) == 0 or np.std(second_window) == 0:
-            correlations.append(np.nan)
-        else:
-            correlations.append(np.corrcoef(first_window, second_window)[0, 1])
-
-    return np.asarray(correlations)
+    return cpp_rolling_correlation(first_returns, second_returns, window)

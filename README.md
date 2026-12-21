@@ -46,3 +46,13 @@ Set `PLOT_NUMBER` from `1` to `7` to fetch Yahoo Finance data and make one of th
 - `plots/functions/` contains individual plots. Generated images go to `plots/results/`.
 
 This is an educational research project. Model scores are experiments on historical data, not evidence that a model will predict future prices reliably.
+
+## C++ functions
+
+The C++ interface is in `cpp/functions.h`. On macOS, compile the library from the project folder:
+
+```bash
+clang++ -std=c++17 -dynamiclib cpp/functions.cpp -o cpp/libfunctions.dylib
+```
+
+The header declares rolling volatility, semivolatility and correlation functions, and `cpp/functions.cpp` implements them. `cpp/bridge.py` loads the compiled library and passes arrays between Python and C++. Recompile the library after changing the C++ source.

@@ -1,4 +1,6 @@
 import numpy as np
+from cpp.bridge import rolling_semivolatility as cpp_rolling_semivolatility
+from cpp.bridge import rolling_volatility as cpp_rolling_volatility
 
 
 def rolling_volatility(returns, window):
@@ -15,17 +17,14 @@ def rolling_volatility(returns, window):
     if len(returns) < window:
         return np.empty(0, dtype=float)
 
-    return np.array([
-        np.std(values, ddof=1) if np.all(np.isfinite(values)) else np.nan
-        for values in (returns[start : start + window] for start in range(len(returns) - window + 1))
-    ])
+    return cpp_rolling_volatility(returns, window)
 
 
 def rolling_semivolatility(returns, window, direction):
-    """Calculate trailing upside or downside RMS return for each window.
+    """Calculate trailing upside or downside RMS return for each finite window.
 
     Output item ``i`` uses returns ``i:i + window`` and is aligned to the
-    last return in that window. A window containing a missing value is NaN.
+    last return in that window.
     """
     returns = np.asarray(returns, dtype=float)
     if returns.ndim != 1:
@@ -42,7 +41,4 @@ def rolling_semivolatility(returns, window, direction):
     else:
         returns = np.minimum(returns, 0)
 
-    return np.array([
-        np.sqrt(np.mean(values**2)) if np.all(np.isfinite(values)) else np.nan
-        for values in (returns[start : start + window] for start in range(len(returns) - window + 1))
-    ])
+    return cpp_rolling_semivolatility(returns, window, direction)

@@ -12,6 +12,7 @@ def evaluate_walk_forward(dataset, train_task, features, target, horizon, interv
     final_start = final_end - final_duration
     validation_start = final_start - validation_folds * test_duration
     validation_results = []
+    validation_details = []
 
     for fold in range(validation_folds):
         test_start = validation_start + fold * test_duration
@@ -22,13 +23,16 @@ def evaluate_walk_forward(dataset, train_task, features, target, horizon, interv
         if progress_callback:
             progress_callback((fold + 1) / (validation_folds + 1), f"Completed validation fold {fold + 1} of {validation_folds}")
         validation_results.append(scores)
+        validation_details.append({"fold": fold + 1, "test_start": test["timestamp"].min(), "test_end": test["timestamp"].max(), "training_rows": len(train), "test_rows": len(test), "scores": scores})
         print(f"Validation fold {fold + 1}: training rows={len(train)}, test rows={len(test)}")
         for name, score in scores.items():
             print(f"{name}: {score:.4f}")
 
     print("Average validation scores:")
+    average_scores = {}
     for name in validation_results[0]:
-        print(f"{name}: {sum(scores[name] for scores in validation_results) / len(validation_results):.4f}")
+        average_scores[name] = sum(scores[name] for scores in validation_results) / len(validation_results)
+        print(f"{name}: {average_scores[name]:.4f}")
 
     train = dataset[dataset["timestamp"] + horizon_duration <= final_start]
     test = dataset[(dataset["timestamp"] >= final_start) & (dataset["timestamp"] + horizon_duration <= final_end)]
@@ -38,3 +42,15 @@ def evaluate_walk_forward(dataset, train_task, features, target, horizon, interv
     print(f"Final test: training rows={len(train)}, test rows={len(test)}")
     for name, score in final_scores.items():
         print(f"{name}: {score:.4f}")
+    return {
+        "validation_folds": validation_details,
+        "validation_average": average_scores,
+        "final_test": {
+            "test_start": test["timestamp"].min(),
+            "test_end": test["timestamp"].max(),
+            "requested_days": final_test_days,
+            "training_rows": len(train),
+            "test_rows": len(test),
+            "scores": final_scores,
+        },
+    }

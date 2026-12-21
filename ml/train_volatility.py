@@ -7,8 +7,8 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
 
-def train_volatility(train, test, features, target, model_names):
-    models = {"linear_regression": make_pipeline(StandardScaler(), LinearRegression()), "decision_tree": DecisionTreeRegressor(max_depth=3, random_state=0)}
+def train_volatility(train, test, features, target, model_names, tree_max_depth):
+    models = {"linear_regression": make_pipeline(StandardScaler(), LinearRegression()), "decision_tree": DecisionTreeRegressor(max_depth=tree_max_depth, random_state=0)}
     baseline_predictions = test["past_realized_volatility"]
     scores = {"Persistence baseline MAE": mean_absolute_error(test[target], baseline_predictions)}
     for model_name in model_names:

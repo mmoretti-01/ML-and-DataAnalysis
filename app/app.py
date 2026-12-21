@@ -107,6 +107,87 @@ def scaled_progress(progress_bar, status, start, end):
     return update
 
 
+def format_metric(task, value):
+    if task == "direction":
+        return f"{value:.1%}"
+    if task == "return":
+        return f"{value:.4f}%"
+    return f"{value * 100:.4f}%"
+
+
+def compact_metric_name(name):
+    if "baseline" in name.lower():
+        return "Baseline"
+    if name.startswith("Decision Tree"):
+        return "Decision Tree"
+    if name.startswith("Logistic Regression"):
+        return "Logistic Reg."
+    if name.startswith("Linear Regression"):
+        return "Linear Reg."
+    return name
+
+
+def render_ml_results(results):
+    task = results["task"]
+    final_test = results["final_test"]
+    final_scores = final_test["scores"]
+    baseline_name = next(name for name in final_scores if "baseline" in name.lower())
+    baseline_score = final_scores[baseline_name]
+    model_scores = [(name, value) for name, value in final_scores.items() if name != baseline_name]
+
+    st.subheader("Final holdout test: baseline vs model")
+    metric_columns = st.columns(1 + len(model_scores))
+    with metric_columns[0]:
+        st.metric(baseline_name, format_metric(task, baseline_score))
+    for column, (name, value) in zip(metric_columns[1:], model_scores):
+        improvement = value - baseline_score if task == "direction" else baseline_score - value
+        improvement *= 100 if task in {"direction", "volatility"} else 1
+        with column:
+            if abs(improvement) < 0.005:
+                st.metric(name, format_metric(task, value), delta="No change vs baseline", delta_color="off")
+            else:
+                st.metric(name, format_metric(task, value), delta=f"{improvement:+.2f} pp vs baseline")
+
+    st.caption(
+        f"{results['target_ticker']} · {task.title()} · {results['horizon']} {results['interval']} bars · "
+        f"Features: {', '.join(results['features'])}"
+    )
+    test_start = final_test["test_start"]
+    test_end = final_test["test_end"]
+    st.caption(
+        f"Final test window: {test_start:%Y-%m-%d %H:%M} to {test_end:%Y-%m-%d %H:%M} UTC "
+        f"({final_test['requested_days']} requested days)"
+    )
+    detail_columns = st.columns(2)
+    detail_columns[0].metric("Training rows", f"{final_test['training_rows']:,}")
+    detail_columns[1].metric("Test rows", f"{final_test['test_rows']:,}")
+
+    with st.expander("Validation folds and final holdout"):
+        st.caption("Accuracy is higher-is-better; MAE is lower-is-better. Each date range shows the first and last test observations.")
+        fold_rows = []
+        for fold in results["validation_folds"]:
+            row = {
+                "Evaluation": f"Validation {fold['fold']}",
+                "Test window": f"{fold['test_start']:%b %d}–{fold['test_end']:%b %d, %Y}",
+                "Train rows": f"{fold['training_rows']:,}",
+                "Test rows": f"{fold['test_rows']:,}",
+            }
+            row.update({compact_metric_name(name): format_metric(task, value) for name, value in fold["scores"].items()})
+            fold_rows.append(row)
+        average_row = {"Evaluation": "Average validation", "Test window": "—", "Train rows": "—", "Test rows": "—"}
+        average_row.update({compact_metric_name(name): format_metric(task, value) for name, value in results["validation_average"].items()})
+        fold_rows.append(average_row)
+        final_row = {
+            "Evaluation": "Final holdout",
+            "Test window": f"{test_start:%b %d}–{test_end:%b %d, %Y}",
+            "Train rows": f"{final_test['training_rows']:,}",
+            "Test rows": f"{final_test['test_rows']:,}",
+        }
+        final_row.update({compact_metric_name(name): format_metric(task, value) for name, value in final_scores.items()})
+        fold_rows.append(final_row)
+        st.dataframe(fold_rows, hide_index=True, width="stretch")
+
+
 st.set_page_config(page_title="Quant Explorer", page_icon="📈", layout="wide")
 st.title("Quant Explorer")
 st.caption("Choose a market, configure an analysis, and run it locally.")
@@ -160,6 +241,7 @@ else:
     task = st.sidebar.selectbox("Prediction target", ("direction", "return", "volatility"))
     model_labels = st.sidebar.multiselect("Models", tuple(MODELS_BY_TASK[task]), default=("Decision tree",))
     model_names = tuple(MODELS_BY_TASK[task][label] for label in model_labels)
+    tree_max_depth = st.sidebar.slider("Tree max depth", min_value=1, max_value=10, value=3)
     interval = st.sidebar.selectbox("Bar interval", interval_options, index=0)
     max_days = history_limit(market, interval)
     days = st.sidebar.slider(
@@ -209,7 +291,7 @@ else:
                         tickers=all_tickers, days=days, interval=interval,
                         progress_callback=report_fetch_progress,
                     )
-                train_models(
+                results = train_models(
                     target_ticker=target_ticker,
                     related_tickers=related_tickers,
                     volatility_window=volatility_window,
@@ -218,6 +300,7 @@ else:
                     interval=interval,
                     task=task,
                     model_names=model_names,
+                    tree_max_depth=tree_max_depth,
                     features=selected_features,
                     data_file=data_file,
                     test_days=test_days,
@@ -227,9 +310,10 @@ else:
                 )
             st.success("ML analysis complete")
             scaled_progress(progress_bar, status, 0, 1)(1, "Complete")
+            render_ml_results(results)
         except Exception as error:
             st.error(f"The ML analysis could not be completed: {error}")
         output = log.getvalue().strip()
         if output:
-            st.subheader("Python output")
-            st.code(output)
+            with st.expander("Raw Python output"):
+                st.code(output)

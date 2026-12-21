@@ -7,7 +7,7 @@ from ml.train_volatility import train_volatility
 from ml.walk_forward import evaluate_walk_forward
 
 
-def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, volatility_window=VOLATILITY_WINDOW, correlation_window=CORRELATION_WINDOW, horizon=HORIZON, interval=INTERVAL, task="direction", model_names=("decision_tree",), features=None, data_file=DATA_FILE, test_days=1, validation_folds=1, final_test_days=1, progress_callback=None):
+def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, volatility_window=VOLATILITY_WINDOW, correlation_window=CORRELATION_WINDOW, horizon=HORIZON, interval=INTERVAL, task="direction", model_names=("decision_tree",), tree_max_depth=3, features=None, data_file=DATA_FILE, test_days=1, validation_folds=1, final_test_days=1, progress_callback=None):
     if progress_callback:
         progress_callback(0.0, "Preparing the ML dataset")
     if features is None:
@@ -27,7 +27,10 @@ def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, v
         if progress_callback:
             progress_callback(0.1 + 0.9 * fraction, message)
 
-    evaluate_walk_forward(dataset, lambda train, test, selected_features, selected_target: train_task(train, test, selected_features, selected_target, model_names), features, target, horizon, interval, test_days, validation_folds, final_test_days, progress_callback=report_evaluation_progress)
+    results = evaluate_walk_forward(dataset, lambda train, test, selected_features, selected_target: train_task(train, test, selected_features, selected_target, model_names, tree_max_depth), features, target, horizon, interval, test_days, validation_folds, final_test_days, progress_callback=report_evaluation_progress)
+    results["final_test"]["requested_days"] = final_test_days
+    results.update({"target_ticker": target_ticker, "task": task, "horizon": horizon, "interval": interval, "features": features, "model_names": model_names, "tree_max_depth": tree_max_depth})
+    return results
 
 
 if __name__ == "__main__":

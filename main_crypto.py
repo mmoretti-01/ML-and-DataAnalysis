@@ -13,9 +13,11 @@ PLOT_SECOND_TICKER = "ETHUSDT"
 
 ML_TARGET_TICKER = "BTCUSDT"
 ML_TASK = "return"  # Choose "direction", "return", or "volatility".
-ML_MODELS = ("decision_tree",)  # Select one or more: direction has logistic_regression/decision_tree; return and volatility have linear_regression/decision_tree.
+ML_MODELS = ("decision_tree",)  # Direction: logistic_regression/decision_tree; return/volatility: linear_regression/decision_tree.
 ML_TREE_MAX_DEPTH = 3
-# Choose from simple_return, rolling_volatility, past_signed_semivolatility, and selected correlation columns.
+ML_HAR_WINDOWS_DAYS = (1, 7, 30)  # Automatically benchmarked when ML_TASK is "volatility".
+# For a standard next-day HAR-RV comparison, use 1h bars and ML_HORIZON=24.
+# Choose from simple_return, rolling_volatility, past_positive_semivolatility, past_negative_semivolatility, past_signed_semivolatility, and selected correlation columns.
 ML_FEATURES = ("simple_return", "rolling_volatility", "correlation_ethusdt", "correlation_bnbusdt")
 ML_HORIZON = 60
 ML_VOLATILITY_WINDOW = 30
@@ -35,7 +37,7 @@ PLOT_TICKERS = (PLOT_TICKER, PLOT_SECOND_TICKER) if PLOT_TYPE in ("compare_stock
 def main():
     if MODE == "ml":
         export_crypto_price_array(tickers=ML_TICKERS, days=CRYPTO_DATA_DAYS, interval=CRYPTO_DATA_INTERVAL)
-        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_VOLATILITY_WINDOW, correlation_window=ML_CORRELATION_WINDOW, horizon=ML_HORIZON, interval=CRYPTO_DATA_INTERVAL, task=ML_TASK, model_names=ML_MODELS, tree_max_depth=ML_TREE_MAX_DEPTH, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS)
+        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_VOLATILITY_WINDOW, correlation_window=ML_CORRELATION_WINDOW, horizon=ML_HORIZON, interval=CRYPTO_DATA_INTERVAL, task=ML_TASK, model_names=ML_MODELS, tree_max_depth=ML_TREE_MAX_DEPTH, har_windows_days=ML_HAR_WINDOWS_DAYS, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS)
         return
 
     export_crypto_price_array(tickers=PLOT_TICKERS, days=CRYPTO_DATA_DAYS, interval=CRYPTO_DATA_INTERVAL)

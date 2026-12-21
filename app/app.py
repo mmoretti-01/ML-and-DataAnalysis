@@ -48,6 +48,8 @@ PLOT_OPTIONS = {
 ML_FEATURES = (
     "simple_return",
     "rolling_volatility",
+    "past_positive_semivolatility",
+    "past_negative_semivolatility",
     "past_signed_semivolatility",
 )
 MODELS_BY_TASK = {"direction": {"Logistic regression": "logistic_regression", "Decision tree": "decision_tree"}, "return": {"Linear regression": "linear_regression", "Decision tree": "decision_tree"}, "volatility": {"Linear regression": "linear_regression", "Decision tree": "decision_tree"}}
@@ -116,8 +118,16 @@ def format_metric(task, value):
 
 
 def compact_metric_name(name):
-    if "baseline" in name.lower():
-        return "Baseline"
+    if "median return" in name.lower():
+        return "Median baseline"
+    if "zero return" in name.lower():
+        return "Zero baseline"
+    if "majority direction" in name.lower():
+        return "Majority baseline"
+    if "persistence volatility" in name.lower():
+        return "Persistence baseline"
+    if "har-rv" in name.lower():
+        return "HAR-RV"
     if name.startswith("Decision Tree"):
         return "Decision Tree"
     if name.startswith("Logistic Regression"):
@@ -131,15 +141,16 @@ def render_ml_results(results):
     task = results["task"]
     final_test = results["final_test"]
     final_scores = final_test["scores"]
-    baseline_name = next(name for name in final_scores if "baseline" in name.lower())
-    baseline_score = final_scores[baseline_name]
-    model_scores = [(name, value) for name, value in final_scores.items() if name != baseline_name]
+    benchmark_scores = [(name, value) for name, value in final_scores.items() if "baseline" in name.lower() or "benchmark" in name.lower()]
+    baseline_score = benchmark_scores[0][1]
+    model_scores = [(name, value) for name, value in final_scores.items() if "baseline" not in name.lower() and "benchmark" not in name.lower()]
 
-    st.subheader("Final holdout test: baseline vs model")
-    metric_columns = st.columns(1 + len(model_scores))
-    with metric_columns[0]:
-        st.metric(baseline_name, format_metric(task, baseline_score))
-    for column, (name, value) in zip(metric_columns[1:], model_scores):
+    st.subheader("Final holdout test: benchmarks vs models")
+    metric_columns = st.columns(len(benchmark_scores) + len(model_scores))
+    for column, (name, value) in zip(metric_columns, benchmark_scores):
+        with column:
+            st.metric(name, format_metric(task, value))
+    for column, (name, value) in zip(metric_columns[len(benchmark_scores):], model_scores):
         improvement = value - baseline_score if task == "direction" else baseline_score - value
         improvement *= 100 if task in {"direction", "volatility"} else 1
         with column:
@@ -167,18 +178,18 @@ def render_ml_results(results):
         fold_rows = []
         for fold in results["validation_folds"]:
             row = {
-                "Evaluation": f"Validation {fold['fold']}",
+                "Fold": f"Validation {fold['fold']}",
                 "Test window": f"{fold['test_start']:%b %d}–{fold['test_end']:%b %d, %Y}",
                 "Train rows": f"{fold['training_rows']:,}",
                 "Test rows": f"{fold['test_rows']:,}",
             }
             row.update({compact_metric_name(name): format_metric(task, value) for name, value in fold["scores"].items()})
             fold_rows.append(row)
-        average_row = {"Evaluation": "Average validation", "Test window": "—", "Train rows": "—", "Test rows": "—"}
+        average_row = {"Fold": "Average", "Test window": "—", "Train rows": "—", "Test rows": "—"}
         average_row.update({compact_metric_name(name): format_metric(task, value) for name, value in results["validation_average"].items()})
         fold_rows.append(average_row)
         final_row = {
-            "Evaluation": "Final holdout",
+            "Fold": "Final holdout",
             "Test window": f"{test_start:%b %d}–{test_end:%b %d, %Y}",
             "Train rows": f"{final_test['training_rows']:,}",
             "Test rows": f"{final_test['test_rows']:,}",
@@ -188,8 +199,8 @@ def render_ml_results(results):
         st.dataframe(fold_rows, hide_index=True, width="stretch")
 
 
-st.set_page_config(page_title="Quant Explorer", page_icon="📈", layout="wide")
-st.title("Quant Explorer")
+st.set_page_config(page_title="No Idea", page_icon="📈", layout="wide")
+st.title("No Idea")
 st.caption("Choose a market, configure an analysis, and run it locally.")
 
 market = st.sidebar.selectbox("Market", ("Stocks", "Crypto"))
@@ -198,20 +209,25 @@ interval_options = ("1m", "5m", "15m", "30m", "1h", "1d")
 mode = st.sidebar.radio("Analysis", ("Plot", "Machine learning"))
 
 if mode == "Plot":
-    plot_label = st.sidebar.selectbox("Plot", tuple(PLOT_OPTIONS))
-    plot_kind = PLOT_OPTIONS[plot_label]
-    ticker = st.sidebar.selectbox("Ticker", tickers, index=tickers.index("NVDA") if market == "Stocks" else 0)
-    second_ticker = ticker
-    if plot_kind in {"compare_stocks", "plot_rolling_correlation"}:
-        available_second = tuple(item for item in tickers if item != ticker)
-        second_ticker = st.sidebar.selectbox("Second ticker", available_second)
-    interval = st.sidebar.selectbox("Bar interval", interval_options, index=0)
-    max_days = history_limit(market, interval)
-    days = st.sidebar.slider(
-        "History (days)", min_value=1, max_value=max_days,
-        value=min(6 if market == "Stocks" else 40, max_days),
-    )
-    window = st.sidebar.slider("Rolling window (bars)", min_value=2, max_value=500, value=30)
+    with st.sidebar.expander("Plot setup", expanded=True):
+        plot_label = st.selectbox("Plot", tuple(PLOT_OPTIONS))
+        plot_kind = PLOT_OPTIONS[plot_label]
+        ticker = st.selectbox("Ticker", tickers, index=tickers.index("NVDA") if market == "Stocks" else 0)
+        second_ticker = ticker
+        if plot_kind in {"compare_stocks", "plot_rolling_correlation"}:
+            available_second = tuple(item for item in tickers if item != ticker)
+            second_ticker = st.selectbox("Second ticker", available_second)
+    with st.sidebar.expander("Data range", expanded=True):
+        interval = st.selectbox("Bar interval", interval_options, index=0)
+        max_days = history_limit(market, interval)
+        days = st.slider(
+            "History (days)", min_value=1, max_value=max_days,
+            value=min(6 if market == "Stocks" else 40, max_days),
+        )
+    window = 30
+    if plot_kind in {"plot_volatility", "plot_rolling_correlation"}:
+        with st.sidebar.expander("Plot settings", expanded=True):
+            window = st.slider("Rolling window (bars)", min_value=2, max_value=500, value=30)
 
     if st.button("Run plot", type="primary"):
         log = StringIO()
@@ -235,37 +251,50 @@ if mode == "Plot":
             with st.expander("Python output"):
                 st.code(output)
 else:
-    target_ticker = st.sidebar.selectbox(
-        "Target ticker", tickers, index=tickers.index("NVDA") if market == "Stocks" else 0
-    )
-    task = st.sidebar.selectbox("Prediction target", ("direction", "return", "volatility"))
-    model_labels = st.sidebar.multiselect("Models", tuple(MODELS_BY_TASK[task]), default=("Decision tree",))
-    model_names = tuple(MODELS_BY_TASK[task][label] for label in model_labels)
-    tree_max_depth = st.sidebar.slider("Tree max depth", min_value=1, max_value=10, value=3)
-    interval = st.sidebar.selectbox("Bar interval", interval_options, index=0)
-    max_days = history_limit(market, interval)
-    days = st.sidebar.slider(
-        "History (days)", min_value=1, max_value=max_days,
-        value=min(6 if market == "Stocks" else 40, max_days),
-    )
-    horizon = st.sidebar.slider("Prediction horizon (bars)", min_value=1, max_value=500, value=60)
-    volatility_window = st.sidebar.slider("Volatility window (bars)", min_value=2, max_value=500, value=30)
-    correlation_window = st.sidebar.slider("Correlation window (bars)", min_value=2, max_value=500, value=30)
-    selected_features = st.sidebar.multiselect(
-        "Input features",
-        (*ML_FEATURES, *(f"correlation_{ticker.lower()}" for ticker in tickers if ticker != target_ticker)),
-        default=("simple_return", "rolling_volatility"),
-    )
-    minimum_train_days = 3 if market == "Stocks" else 14
-    maximum_test_days = max(1, min(90, days - minimum_train_days - 1))
-    test_days = st.sidebar.slider("Test period (days)", min_value=1, max_value=maximum_test_days, value=min(1 if market == "Stocks" else 7, maximum_test_days))
-    maximum_final_test_days = max(1, min(90, days - minimum_train_days - test_days))
-    final_test_days = st.sidebar.slider("Final test period (days)", min_value=1, max_value=maximum_final_test_days, value=min(test_days, maximum_final_test_days))
-    maximum_validation_folds = (days - minimum_train_days - final_test_days) // test_days
-    validation_folds = st.sidebar.slider("Validation folds", min_value=1, max_value=max(1, min(10, maximum_validation_folds)), value=min(1 if market == "Stocks" else 2, max(1, maximum_validation_folds)))
-    has_enough_history = maximum_validation_folds >= 1
-    if not has_enough_history:
-        st.sidebar.warning(f"Choose shorter test periods or fetch more data; this setup needs at least {minimum_train_days} training days plus one validation and one final test period.")
+    with st.sidebar.expander("Prediction", expanded=True):
+        target_ticker = st.selectbox(
+            "Target ticker", tickers, index=tickers.index("NVDA") if market == "Stocks" else 0
+        )
+        task = st.selectbox("Prediction target", ("direction", "return", "volatility"))
+    with st.sidebar.expander("Models and input features", expanded=True):
+        model_options = dict(MODELS_BY_TASK[task])
+        if market == "Stocks":
+            model_options.pop("HAR-RV benchmark", None)
+        model_labels = st.multiselect("Models", tuple(model_options), default=("Decision tree",))
+        model_names = tuple(MODELS_BY_TASK[task][label] for label in model_labels)
+        tree_max_depth = st.slider("Tree max depth", min_value=1, max_value=10, value=3)
+        har_windows_days = st.multiselect("HAR-RV windows (calendar days)", tuple(range(1, 91)), default=(1, 7, 30)) if task == "volatility" and market == "Crypto" else ()
+        if har_windows_days:
+            st.caption("For a standard next-day HAR-RV forecast, choose 1-hour bars and a 24-bar horizon.")
+        selected_features = st.multiselect(
+            "Input features",
+            (*ML_FEATURES, *(f"correlation_{ticker.lower()}" for ticker in tickers if ticker != target_ticker)),
+            default=("simple_return", "rolling_volatility"),
+        )
+    with st.sidebar.expander("Data range", expanded=True):
+        interval = st.selectbox("Bar interval", interval_options, index=0)
+        max_days = history_limit(market, interval)
+        default_days = max(6 if market == "Stocks" else 40, max(har_windows_days, default=1) + 14 + 2 * 7 + 7) if har_windows_days else (6 if market == "Stocks" else 40)
+        days = st.slider(
+            "History (days)", min_value=1, max_value=max_days,
+            value=min(default_days, max_days),
+        )
+    with st.sidebar.expander("Feature windows", expanded=False):
+        horizon = st.slider("Prediction horizon (bars)", min_value=1, max_value=1440, value=60)
+        volatility_window = st.slider("Volatility window (bars)", min_value=2, max_value=500, value=30)
+        correlation_window = st.slider("Correlation window (bars)", min_value=2, max_value=500, value=30)
+    with st.sidebar.expander("Walk-forward evaluation", expanded=True):
+        minimum_train_days = 3 if market == "Stocks" else 14
+        minimum_train_days += max(har_windows_days, default=1) if har_windows_days else 0
+        maximum_test_days = max(1, min(90, days - minimum_train_days - 1))
+        test_days = st.slider("Test period (days)", min_value=1, max_value=maximum_test_days, value=min(1 if market == "Stocks" else 7, maximum_test_days))
+        maximum_final_test_days = max(1, min(90, days - minimum_train_days - test_days))
+        final_test_days = st.slider("Final test period (days)", min_value=1, max_value=maximum_final_test_days, value=min(test_days, maximum_final_test_days))
+        maximum_validation_folds = (days - minimum_train_days - final_test_days) // test_days
+        validation_folds = st.slider("Validation folds", min_value=1, max_value=max(1, min(10, maximum_validation_folds)), value=min(1 if market == "Stocks" else 2, max(1, maximum_validation_folds)))
+        has_enough_history = maximum_validation_folds >= 1
+        if not has_enough_history:
+            st.warning(f"Choose shorter test periods or fetch more data; this setup needs at least {minimum_train_days} training days plus one validation and one final test period.")
 
     if st.button("Run ML analysis", type="primary", disabled=not selected_features or not model_names or not has_enough_history):
         related_tickers = tuple(
@@ -301,6 +330,7 @@ else:
                     task=task,
                     model_names=model_names,
                     tree_max_depth=tree_max_depth,
+                    har_windows_days=har_windows_days,
                     features=selected_features,
                     data_file=data_file,
                     test_days=test_days,

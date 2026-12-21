@@ -17,6 +17,26 @@ HORIZON = 15
 INTERVAL = "1m"
 
 
+def past_realized_volatility(returns, window_bars, days=1):
+    """Calculate trailing realized volatility on a daily scale."""
+    windows = (returns[start : start + window_bars] for start in range(len(returns) - window_bars + 1))
+    values = np.array([np.sqrt(np.sum(window**2) / days) for window in windows])
+    return np.r_[np.full(window_bars, np.nan), values]
+
+
+def past_har_volatility(returns, timestamps, days, interval_minutes):
+    bars_per_day = int(1440 / interval_minutes)
+    window_bars = days * bars_per_day
+    values = np.full(len(timestamps), np.nan)
+    daily_times = np.flatnonzero((timestamps.hour == 0) & (timestamps.minute == 0))
+    for position in daily_times:
+        window = returns[position - window_bars : position]
+        if len(window) == window_bars:
+            daily_volatility = np.sqrt(np.sum(window.reshape(days, bars_per_day) ** 2, axis=1))
+            values[position] = np.mean(daily_volatility)
+    return values
+
+
 def prepare_dataset(
     target_ticker=TARGET_TICKER,
     related_tickers=RELATED_TICKERS,
@@ -26,6 +46,7 @@ def prepare_dataset(
     interval=INTERVAL,
     task="direction",
     data_file=DATA_FILE,
+    har_windows_days=(),
 ):
     with np.load(data_file, allow_pickle=False) as saved:
         data = saved["data"]
@@ -34,9 +55,8 @@ def prepare_dataset(
         timestamps = pd.to_datetime(saved["timestamps"], utc=True)
 
     minutes_per_unit = {"m": 1, "h": 60, "d": 1440}
-    bar_duration = pd.Timedelta(
-        minutes=int(interval[:-1]) * minutes_per_unit[interval[-1]]
-    )
+    interval_minutes = int(interval[:-1]) * minutes_per_unit[interval[-1]]
+    bar_duration = pd.Timedelta(minutes=interval_minutes)
     close_column = information.index("Close")
     prices = {
         ticker: data[tickers.index(ticker), close_column]
@@ -64,18 +84,11 @@ def prepare_dataset(
     label_times = timestamps[horizon:] - timestamps[:-horizon]
     valid_horizon = label_times == bar_duration * horizon
 
-    past_windows = (
-        target_returns[start : start + horizon]
-        for start in range(len(target_returns) - horizon + 1)
-    )
-    past_volatility = np.array(
-        [np.sqrt(np.sum(window**2)) for window in past_windows]
-    )
-    frame["past_realized_volatility"] = np.r_[
-        np.full(horizon, np.nan), past_volatility
-    ]
+    frame["past_realized_volatility"] = past_realized_volatility(target_returns, horizon)
     past_positive_semivolatility = rolling_semivolatility(target_returns, horizon, "positive")
     past_negative_semivolatility = rolling_semivolatility(target_returns, horizon, "negative")
+    frame["past_positive_semivolatility"] = np.r_[np.full(horizon, np.nan), past_positive_semivolatility]
+    frame["past_negative_semivolatility"] = np.r_[np.full(horizon, np.nan), past_negative_semivolatility]
     past_signed_semivolatility = np.where(
         past_positive_semivolatility >= past_negative_semivolatility,
         past_positive_semivolatility,
@@ -84,6 +97,9 @@ def prepare_dataset(
     frame["past_signed_semivolatility"] = np.r_[
         np.full(horizon, np.nan), past_signed_semivolatility
     ]
+
+    for days in har_windows_days:
+        frame[f"har_rv_{days}d"] = past_har_volatility(target_returns, timestamps, days, interval_minutes)
 
     if task == "volatility":
         future_windows = (
@@ -106,7 +122,10 @@ def prepare_dataset(
         labels[~valid_horizon] = np.nan
         frame["future_direction"] = np.r_[labels, np.full(horizon, np.nan)]
 
-    return frame.dropna().reset_index(drop=True)
+    dataset = frame.dropna().reset_index(drop=True)
+    if har_windows_days:
+        dataset = dataset[(dataset["timestamp"].dt.hour == 0) & (dataset["timestamp"].dt.minute == 0)]
+    return dataset.reset_index(drop=True)
 
 
 if __name__ == "__main__":

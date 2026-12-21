@@ -40,7 +40,7 @@ Run the crypto entrypoint:
 python main_crypto.py
 ```
 
-In `main_crypto.py`, choose the crypto tickers and data interval. For ML, `ML_TASK` chooses the target: `direction` predicts up/down, `return` predicts the percentage return over the horizon, and `volatility` predicts future realized volatility. `ML_MODELS` chooses one or more algorithms available for that task. Direction supports logistic regression or a decision tree; return and volatility support linear regression or a decision tree. `ML_TREE_MAX_DEPTH` controls the tree's maximum depth. `ML_FEATURES` lists the columns used as inputs. Past signed semivolatility has the magnitude of the larger past upside or downside semivolatility; its sign indicates which side was larger. Correlation features determine which related crypto pairs are fetched. For plots, set `PLOT_TYPE` and the ticker or ticker pair.
+In `main_crypto.py`, choose the crypto tickers and data interval. For ML, `ML_TASK` chooses the target: `direction` predicts up/down, `return` predicts the percentage return over the horizon, and `volatility` predicts future realized volatility. `ML_MODELS` chooses one or more algorithms available for that task. Direction supports logistic regression or a decision tree; return and volatility support linear regression or a decision tree. Crypto volatility runs also report the HAR-RV benchmark automatically. `ML_TREE_MAX_DEPTH` controls the tree's maximum depth, and `ML_HAR_WINDOWS_DAYS` sets the HAR-RV lookback periods. In the app, the HAR-RV windows appear when crypto volatility is selected. `ML_FEATURES` lists the columns used as inputs, including positive, negative, and signed semivolatility. Correlation features determine which related crypto pairs are fetched. For a standard next-day HAR-RV comparison, use 1-hour bars with a 24-bar horizon. With the default 1/7/30-day HAR windows and 7-day validation and final test periods, use at least 65 days. For plots, set `PLOT_TYPE` and the ticker or ticker pair.
 
 Run the stocks entrypoint:
 
@@ -59,6 +59,7 @@ Plots keep all saved observations. Stock plots space observed bars equally, comp
 - `analysis/` contains reusable calculations such as returns, rolling volatility and correlations.
 - `data/` contains the data fetchers and array export code. The `.npz` files they create are not stored in Git.
 - `ml/prepare_data.py` builds timestamp-aligned features and targets from the saved market data.
+- `ml/benchmarks/` contains simple reference forecasts, separated by prediction target.
 - `ml/train_models.py` routes to `train_direction.py`, `train_return.py`, or `train_volatility.py`; `ml/walk_forward.py` evaluates each task with expanding chronological folds and a final holdout.
 - `plots/functions/` contains individual plots. Generated images go to `plots/results/`.
 

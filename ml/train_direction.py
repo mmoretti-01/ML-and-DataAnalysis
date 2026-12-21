@@ -6,13 +6,12 @@ from sklearn.metrics import accuracy_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
+from ml.benchmarks.direction import majority_direction_accuracy
 
 
-def train_direction(train, test, features, target, model_names, tree_max_depth):
+def train_direction(train, test, features, target, model_names, tree_max_depth, har_features=()):
     models = {"logistic_regression": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)), "decision_tree": DecisionTreeClassifier(max_depth=tree_max_depth, random_state=0)}
-    most_common_direction = train[target].mode().iloc[0]
-    baseline_predictions = np.full(len(test), most_common_direction)
-    scores = {"Baseline accuracy": accuracy_score(test[target], baseline_predictions)}
+    scores = {"Majority direction baseline accuracy": majority_direction_accuracy(train, test, target)}
     for model_name in model_names:
         model = models[model_name]
         model.fit(train[features], train[target].astype(int))

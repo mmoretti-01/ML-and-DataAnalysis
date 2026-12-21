@@ -1,4 +1,4 @@
-# Quant
+# ML & DataAnalysis
 
 A small Python project for exploring market data, plotting returns, volatility and correlations, and building simple forecasting models.
 

@@ -97,6 +97,10 @@ def prepare_dataset(
         frame["future_volatility"] = np.r_[
             future_volatility, np.full(horizon, np.nan)
         ]
+    elif task == "return":
+        future_returns = prices[target_ticker][horizon:] / prices[target_ticker][:-horizon] - 1
+        future_returns[~valid_horizon] = np.nan
+        frame["future_return"] = np.r_[future_returns, np.full(horizon, np.nan)]
     else:
         labels = forward_direction(prices[target_ticker], horizon)
         labels[~valid_horizon] = np.nan

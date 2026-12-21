@@ -12,12 +12,16 @@ PLOT_TICKER = "BTCUSDT"
 PLOT_SECOND_TICKER = "ETHUSDT"
 
 ML_TARGET_TICKER = "BTCUSDT"
-ML_TASK = "volatility"  # Choose "direction" or "volatility".
+ML_TASK = "return"  # Choose "direction", "return", or "volatility".
+ML_MODELS = ("decision_tree",)  # Select one or more: direction has logistic_regression/decision_tree; return and volatility have linear_regression/decision_tree.
 # Choose from simple_return, rolling_volatility, past_signed_semivolatility, and selected correlation columns.
-ML_FEATURES = ("simple_return","correlation_ethusdt", "correlation_bnbusdt")
+ML_FEATURES = ("simple_return", "rolling_volatility", "correlation_ethusdt", "correlation_bnbusdt")
 ML_HORIZON = 60
 ML_VOLATILITY_WINDOW = 30
 ML_CORRELATION_WINDOW = 30
+ML_TEST_DAYS = 7
+ML_VALIDATION_FOLDS = 2
+ML_FINAL_TEST_DAYS = 7
 
 CRYPTO_DATA_DAYS = 40
 CRYPTO_DATA_INTERVAL = "1m"
@@ -30,7 +34,7 @@ PLOT_TICKERS = (PLOT_TICKER, PLOT_SECOND_TICKER) if PLOT_TYPE in ("compare_stock
 def main():
     if MODE == "ml":
         export_crypto_price_array(tickers=ML_TICKERS, days=CRYPTO_DATA_DAYS, interval=CRYPTO_DATA_INTERVAL)
-        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_VOLATILITY_WINDOW, correlation_window=ML_CORRELATION_WINDOW, horizon=ML_HORIZON, interval=CRYPTO_DATA_INTERVAL, task=ML_TASK, features=ML_FEATURES, data_file=DATA_FILE)
+        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_VOLATILITY_WINDOW, correlation_window=ML_CORRELATION_WINDOW, horizon=ML_HORIZON, interval=CRYPTO_DATA_INTERVAL, task=ML_TASK, model_names=ML_MODELS, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS)
         return
 
     export_crypto_price_array(tickers=PLOT_TICKERS, days=CRYPTO_DATA_DAYS, interval=CRYPTO_DATA_INTERVAL)

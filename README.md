@@ -40,7 +40,7 @@ Run the crypto entrypoint:
 python main_crypto.py
 ```
 
-In `main_crypto.py`, choose the crypto tickers and data interval. For ML, `ML_TASK` chooses the target (`future_direction` or `future_volatility`) and `ML_FEATURES` lists the columns used as inputs. Past signed semivolatility has the magnitude of the larger past upside or downside semivolatility; its sign indicates which side was larger. Correlation features determine which related crypto pairs are fetched. For plots, set `PLOT_TYPE` and the ticker or ticker pair.
+In `main_crypto.py`, choose the crypto tickers and data interval. For ML, `ML_TASK` chooses the target: `direction` predicts up/down, `return` predicts the percentage return over the horizon, and `volatility` predicts future realized volatility. `ML_MODELS` chooses one or more algorithms available for that task. Direction supports logistic regression or a decision tree; return and volatility support linear regression or a decision tree. `ML_FEATURES` lists the columns used as inputs. Past signed semivolatility has the magnitude of the larger past upside or downside semivolatility; its sign indicates which side was larger. Correlation features determine which related crypto pairs are fetched. For plots, set `PLOT_TYPE` and the ticker or ticker pair.
 
 Run the stocks entrypoint:
 
@@ -48,7 +48,9 @@ Run the stocks entrypoint:
 python main_stocks.py
 ```
 
-In `main_stocks.py`, set `MODE` to plot or ML. For plots, write the plot function name in `PLOT_TYPE` and choose ticker names directly. For ML, set the target, `ML_TASK`, and `ML_FEATURES`. Each mode fetches the data it needs into the stocks or crypto archive.
+In `main_stocks.py`, set `MODE` to plot or ML. For plots, write the plot function name in `PLOT_TYPE` and choose ticker names directly. For ML, set the target, `ML_TASK`, `ML_MODELS`, and `ML_FEATURES`. Each mode fetches the data it needs into the stocks or crypto archive.
+
+For walk-forward ML evaluation, `ML_TEST_DAYS` sets each test block, `ML_VALIDATION_FOLDS` sets the number of validation blocks, and `ML_FINAL_TEST_DAYS` reserves the final holdout. The model is refit at the start of each block, and training labels that reach into the test period are left out.
 
 Plots keep all saved observations. Stock plots space observed bars equally, compressing overnight and weekend gaps; crypto plots use actual elapsed time, so any missing hours remain visible as gaps.
 
@@ -57,7 +59,7 @@ Plots keep all saved observations. Stock plots space observed bars equally, comp
 - `analysis/` contains reusable calculations such as returns, rolling volatility and correlations.
 - `data/` contains the data fetchers and array export code. The `.npz` files they create are not stored in Git.
 - `ml/prepare_data.py` builds timestamp-aligned features and targets from the saved market data.
-- `ml/train_models.py` trains the current simple models and prints their scores.
+- `ml/train_models.py` routes to `train_direction.py`, `train_return.py`, or `train_volatility.py`; `ml/walk_forward.py` evaluates each task with expanding chronological folds and a final holdout.
 - `plots/functions/` contains individual plots. Generated images go to `plots/results/`.
 
 This is an educational research project. Model scores are experiments on historical data, not evidence that a model will predict future prices reliably.

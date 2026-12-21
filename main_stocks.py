@@ -18,11 +18,15 @@ PLOT_SECOND_TICKER = "AMD"
 PLOT_TICKERS = (PLOT_TICKER, PLOT_SECOND_TICKER) if PLOT_TYPE in ("compare_stocks", "plot_rolling_correlation") else (PLOT_TICKER,)
 
 ML_TARGET_TICKER = "NVDA"
-ML_TASK = "volatility"  # Choose "direction" or "volatility".
+ML_TASK = "return"  # Choose "direction", "return", or "volatility".
+ML_MODELS = ("decision_tree",)  # Select one or more: direction has logistic_regression/decision_tree; return and volatility have linear_regression/decision_tree.
 ML_FEATURES = ("simple_return", "rolling_volatility", "past_signed_semivolatility", "correlation_amd", "correlation_avgo")
 ML_HORIZON = 60
 ML_VOLATILITY_WINDOW = 30
 ML_CORRELATION_WINDOW = 30
+ML_TEST_DAYS = 1
+ML_VALIDATION_FOLDS = 1
+ML_FINAL_TEST_DAYS = 1
 ML_RELATED_TICKERS = tuple(ticker for ticker in AVAILABLE_STOCK_TICKERS if ticker != ML_TARGET_TICKER and f"correlation_{ticker.lower()}" in ML_FEATURES)
 ML_TICKERS = (ML_TARGET_TICKER,) + ML_RELATED_TICKERS
 
@@ -30,7 +34,7 @@ ML_TICKERS = (ML_TARGET_TICKER,) + ML_RELATED_TICKERS
 def main():
     if MODE == "ml":
         export_price_array(tickers=ML_TICKERS, days=YAHOO_DATA_DAYS, interval=YAHOO_DATA_INTERVAL)
-        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_VOLATILITY_WINDOW, correlation_window=ML_CORRELATION_WINDOW, horizon=ML_HORIZON, interval=YAHOO_DATA_INTERVAL, task=ML_TASK, features=ML_FEATURES, data_file=DATA_FILE)
+        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_VOLATILITY_WINDOW, correlation_window=ML_CORRELATION_WINDOW, horizon=ML_HORIZON, interval=YAHOO_DATA_INTERVAL, task=ML_TASK, model_names=ML_MODELS, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS)
         return
 
     export_price_array(tickers=PLOT_TICKERS, days=YAHOO_DATA_DAYS, interval=YAHOO_DATA_INTERVAL)

@@ -1,4 +1,4 @@
-# Quant Explorer
+# No Idea
 
 Install the project's dependencies from the Quant folder:
 

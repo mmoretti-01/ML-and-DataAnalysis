@@ -13,8 +13,8 @@ DATA_FILE = PROJECT_DIR / "data" / "stock_data.npz"
 PLOT_DIR = PROJECT_DIR / "plots" / "results"
 
 
-def plot_high_low_range(ticker, interval="1h"):
-    with np.load(DATA_FILE, allow_pickle=False) as exported:
+def plot_high_low_range(ticker, interval="1h", data_file=DATA_FILE, compress_gaps=True):
+    with np.load(data_file, allow_pickle=False) as exported:
         data = exported["data"]
         stock_names = exported["tickers"].astype(str).tolist()
         info_names = exported["information"].astype(str).tolist()
@@ -29,7 +29,7 @@ def plot_high_low_range(ticker, interval="1h"):
     )
 
     fig, ax = plt.subplots(figsize=(12, 6.5), dpi=150, layout="constrained")
-    positions = trading_time_positions(ax, timestamps)
+    positions = trading_time_positions(ax, timestamps, compress_gaps)
     ax.plot(
         positions,
         price_range,
@@ -38,7 +38,7 @@ def plot_high_low_range(ticker, interval="1h"):
         label=f"{ticker} High − Low",
     )
     ax.set_title(f"{ticker} High–Low Range ({interval})", fontsize=16, pad=14)
-    ax.set_xlabel("Trading time (UTC; closed-market gaps compressed)", fontsize=11)
+    ax.set_xlabel("Observed bars (UTC; gaps compressed)" if compress_gaps else "Elapsed time (UTC)", fontsize=11)
     ax.set_ylabel("Price range", fontsize=11)
     ax.grid(True, color="0.88", linewidth=0.7)
     ax.spines[["top", "right"]].set_visible(False)

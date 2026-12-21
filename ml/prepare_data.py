@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis import forward_direction, rolling_correlation, rolling_volatility, simple_returns
+from analysis import forward_direction, rolling_correlation, rolling_semivolatility, rolling_volatility, simple_returns
 
 
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "stock_data.npz"
@@ -64,6 +64,27 @@ def prepare_dataset(
     label_times = timestamps[horizon:] - timestamps[:-horizon]
     valid_horizon = label_times == bar_duration * horizon
 
+    past_windows = (
+        target_returns[start : start + horizon]
+        for start in range(len(target_returns) - horizon + 1)
+    )
+    past_volatility = np.array(
+        [np.sqrt(np.sum(window**2)) for window in past_windows]
+    )
+    frame["past_realized_volatility"] = np.r_[
+        np.full(horizon, np.nan), past_volatility
+    ]
+    past_positive_semivolatility = rolling_semivolatility(target_returns, horizon, "positive")
+    past_negative_semivolatility = rolling_semivolatility(target_returns, horizon, "negative")
+    past_signed_semivolatility = np.where(
+        past_positive_semivolatility >= past_negative_semivolatility,
+        past_positive_semivolatility,
+        -past_negative_semivolatility,
+    )
+    frame["past_signed_semivolatility"] = np.r_[
+        np.full(horizon, np.nan), past_signed_semivolatility
+    ]
+
     if task == "volatility":
         future_windows = (
             target_returns[start : start + horizon]
@@ -73,16 +94,6 @@ def prepare_dataset(
             [np.sqrt(np.sum(window**2)) for window in future_windows]
         )
         future_volatility[~valid_horizon] = np.nan
-        past_windows = (
-            target_returns[start : start + horizon]
-            for start in range(len(target_returns) - horizon + 1)
-        )
-        past_volatility = np.array(
-            [np.sqrt(np.sum(window**2)) for window in past_windows]
-        )
-        frame["past_realized_volatility"] = np.r_[
-            np.full(horizon, np.nan), past_volatility
-        ]
         frame["future_volatility"] = np.r_[
             future_volatility, np.full(horizon, np.nan)
         ]

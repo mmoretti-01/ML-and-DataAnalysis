@@ -20,9 +20,9 @@ def _interval_duration(interval):
         return timedelta(hours=int(interval[:-1]))
 
 
-def plot_rolling_correlation(first_ticker, second_ticker, window=60, interval="1m"):
+def plot_rolling_correlation(first_ticker, second_ticker, window=60, interval="1m", data_file=DATA_FILE, compress_gaps=True):
     """Plot the rolling correlation of two stocks' simple returns."""
-    with np.load(DATA_FILE, allow_pickle=False) as exported:
+    with np.load(data_file, allow_pickle=False) as exported:
         data = exported["data"]
         stock_names = exported["tickers"].astype(str).tolist()
         info_names = exported["information"].astype(str).tolist()
@@ -45,7 +45,7 @@ def plot_rolling_correlation(first_ticker, second_ticker, window=60, interval="1
     correlation = rolling_correlation(first_returns, second_returns, window)
 
     fig, ax = plt.subplots(figsize=(12, 6.5), dpi=150, layout="constrained")
-    positions = trading_time_positions(ax, timestamps)
+    positions = trading_time_positions(ax, timestamps, compress_gaps)
     ax.plot(
         positions[window:],
         correlation,
@@ -60,7 +60,7 @@ def plot_rolling_correlation(first_ticker, second_ticker, window=60, interval="1
         fontsize=16,
         pad=14,
     )
-    ax.set_xlabel("Trading time (UTC; closed-market gaps compressed)", fontsize=11)
+    ax.set_xlabel("Observed bars (UTC; gaps compressed)" if compress_gaps else "Elapsed time (UTC)", fontsize=11)
     ax.set_ylabel("Pearson correlation", fontsize=11)
     ax.grid(True, color="0.88", linewidth=0.7)
     ax.spines[["top", "right"]].set_visible(False)

@@ -11,7 +11,8 @@ Quant/
 ├── ml/                # ML dataset preparation and model training
 ├── plots/             # Plot functions and generated plot results
 ├── cpp/               # C++ experiments
-├── main.py            # Main settings and entry point
+├── main_crypto.py     # Crypto data and ML settings
+├── main_stocks.py     # Yahoo data and plot settings
 └── requirements.txt   # Python packages
 ```
 
@@ -25,17 +26,31 @@ From the project folder, install the packages into your active Python environmen
 python -m pip install -r requirements.txt
 ```
 
+Before running either entrypoint, compile the C++ library once using the command in the C++ section below. Recompile it after changing a C++ source file.
+
 ## Run
 
-Edit the settings near the top of `main.py`, then run:
+Choose an entrypoint and edit its settings near the top.
+
+Each entrypoint has a `MODE` setting: use `"plot"` for a plot or `"ml"` for the ML routine.
+
+Run the crypto entrypoint:
 
 ```bash
-python main.py
+python main_crypto.py
 ```
 
-Set `PLOT_NUMBER = 0` to fetch the selected Binance crypto pairs and run the ML routine. The target, related tickers, task, interval, data history and prediction horizon are controlled in `main.py`.
+In `main_crypto.py`, choose the crypto tickers and data interval. For ML, `ML_TASK` chooses the target (`future_direction` or `future_volatility`) and `ML_FEATURES` lists the columns used as inputs. Past signed semivolatility has the magnitude of the larger past upside or downside semivolatility; its sign indicates which side was larger. Correlation features determine which related crypto pairs are fetched. For plots, set `PLOT_TYPE` and the ticker or ticker pair.
 
-Set `PLOT_NUMBER` from `1` to `7` to fetch Yahoo Finance data and make one of the plots listed in `PLOT_TYPES`.
+Run the stocks entrypoint:
+
+```bash
+python main_stocks.py
+```
+
+In `main_stocks.py`, set `MODE` to plot or ML. For plots, write the plot function name in `PLOT_TYPE` and choose ticker names directly. For ML, set the target, `ML_TASK`, and `ML_FEATURES`. Each mode fetches the data it needs into the stocks or crypto archive.
+
+Plots keep all saved observations. Stock plots space observed bars equally, compressing overnight and weekend gaps; crypto plots use actual elapsed time, so any missing hours remain visible as gaps.
 
 ## Main folders
 

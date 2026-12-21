@@ -27,14 +27,17 @@ def train_models(
     horizon=HORIZON,
     interval=INTERVAL,
     task="direction",
+    features=None,
     data_file=DATA_FILE,
 ):
-    features = ["simple_return", "rolling_volatility"] + [
-        f"correlation_{ticker.lower()}" for ticker in related_tickers
-    ]
+    if features is None:
+        features = ["simple_return", "rolling_volatility"] + [
+            f"correlation_{ticker.lower()}" for ticker in related_tickers
+        ]
+        features.append("past_signed_semivolatility")
+    features = list(features)
+
     target = "future_direction" if task == "direction" else "future_volatility"
-    if task == "volatility":
-        features.append("past_realized_volatility")
 
     dataset = prepare_dataset(
         target_ticker,
@@ -51,7 +54,8 @@ def train_models(
     test = dataset.iloc[split_at:]
 
     print(f"Target ticker: {target_ticker}")
-    print(f"ML task: {task}")
+    print(f"Target feature: {target}")
+    print(f"Training features: {', '.join(features)}")
     print(f"Interval: {interval}; prediction horizon: {horizon} bar(s)")
     print(
         f"Feature windows: volatility={volatility_window}, "

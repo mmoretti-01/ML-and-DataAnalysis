@@ -13,8 +13,8 @@ DATA_FILE = PROJECT_DIR / "data" / "stock_data.npz"
 PLOT_DIR = PROJECT_DIR / "plots" / "results"
 
 
-def plot_returns(ticker, interval="1h"):
-    with np.load(DATA_FILE, allow_pickle=False) as exported:
+def plot_returns(ticker, interval="1h", data_file=DATA_FILE, compress_gaps=True):
+    with np.load(data_file, allow_pickle=False) as exported:
         data = exported["data"]
         stock_names = exported["tickers"].astype(str).tolist()
         info_names = exported["information"].astype(str).tolist()
@@ -25,7 +25,7 @@ def plot_returns(ticker, interval="1h"):
     returns = simple_returns(data[stock_index, close_index, :]) * 100
 
     fig, ax = plt.subplots(figsize=(12, 6.5), dpi=150, layout="constrained")
-    positions = trading_time_positions(ax, timestamps)
+    positions = trading_time_positions(ax, timestamps, compress_gaps)
     ax.hlines(
         returns,
         positions[:-1],
@@ -36,7 +36,7 @@ def plot_returns(ticker, interval="1h"):
     )
     ax.axhline(0, color="black", linewidth=0.8)
     ax.set_title(f"{ticker} Simple Returns ({interval})", fontsize=16, pad=14)
-    ax.set_xlabel("Trading time (UTC; closed-market gaps compressed)", fontsize=11)
+    ax.set_xlabel("Observed bars (UTC; gaps compressed)" if compress_gaps else "Elapsed time (UTC)", fontsize=11)
     ax.set_ylabel(f"Return per {interval} (%)", fontsize=11)
     ax.grid(True, color="0.88", linewidth=0.7)
     ax.spines[["top", "right"]].set_visible(False)

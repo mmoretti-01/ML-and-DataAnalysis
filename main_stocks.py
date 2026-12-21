@@ -1,0 +1,57 @@
+from data.data_export import DATA_FILE, export_price_array
+from ml.train_models import train_models
+from plots import compare_stocks, plot_high_low, plot_high_low_range, plot_returns, plot_rolling_correlation, plot_stock, plot_volatility
+
+
+AVAILABLE_STOCK_TICKERS = (
+    "MSFT", "GOOGL", "AMZN", "META", "ORCL", "PLTR", "NVDA", "AMD", "AVGO", "TSM", "ASML", "MU", "ANET", "DELL", "VRT", "ETN", "EQIX", "DLR", "CEG",
+)
+
+MODE = "plot"  # Choose "plot" or "ml".
+
+YAHOO_DATA_DAYS = 6
+YAHOO_DATA_INTERVAL = "1m"
+
+PLOT_TYPE = "plot_stock"  # Choose plot_stock, compare_stocks, plot_high_low, plot_returns, plot_high_low_range, plot_volatility or plot_rolling_correlation.
+PLOT_TICKER = "NVDA"
+PLOT_SECOND_TICKER = "AMD"
+PLOT_TICKERS = (PLOT_TICKER, PLOT_SECOND_TICKER) if PLOT_TYPE in ("compare_stocks", "plot_rolling_correlation") else (PLOT_TICKER,)
+
+ML_TARGET_TICKER = "NVDA"
+ML_TASK = "volatility"  # Choose "direction" or "volatility".
+ML_FEATURES = ("simple_return", "rolling_volatility", "past_signed_semivolatility", "correlation_amd", "correlation_avgo")
+ML_HORIZON = 60
+ML_VOLATILITY_WINDOW = 30
+ML_CORRELATION_WINDOW = 30
+ML_RELATED_TICKERS = tuple(ticker for ticker in AVAILABLE_STOCK_TICKERS if ticker != ML_TARGET_TICKER and f"correlation_{ticker.lower()}" in ML_FEATURES)
+ML_TICKERS = (ML_TARGET_TICKER,) + ML_RELATED_TICKERS
+
+
+def main():
+    if MODE == "ml":
+        export_price_array(tickers=ML_TICKERS, days=YAHOO_DATA_DAYS, interval=YAHOO_DATA_INTERVAL)
+        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_VOLATILITY_WINDOW, correlation_window=ML_CORRELATION_WINDOW, horizon=ML_HORIZON, interval=YAHOO_DATA_INTERVAL, task=ML_TASK, features=ML_FEATURES, data_file=DATA_FILE)
+        return
+
+    export_price_array(tickers=PLOT_TICKERS, days=YAHOO_DATA_DAYS, interval=YAHOO_DATA_INTERVAL)
+
+    if PLOT_TYPE == "plot_stock":
+        saved_plot = plot_stock(PLOT_TICKER, data_file=DATA_FILE)
+    elif PLOT_TYPE == "compare_stocks":
+        saved_plot = compare_stocks([PLOT_TICKER, PLOT_SECOND_TICKER], data_file=DATA_FILE)
+    elif PLOT_TYPE == "plot_high_low":
+        saved_plot = plot_high_low(PLOT_TICKER, data_file=DATA_FILE)
+    elif PLOT_TYPE == "plot_returns":
+        saved_plot = plot_returns(PLOT_TICKER, YAHOO_DATA_INTERVAL, data_file=DATA_FILE)
+    elif PLOT_TYPE == "plot_high_low_range":
+        saved_plot = plot_high_low_range(PLOT_TICKER, YAHOO_DATA_INTERVAL, data_file=DATA_FILE)
+    elif PLOT_TYPE == "plot_volatility":
+        saved_plot = plot_volatility(PLOT_TICKER, ML_VOLATILITY_WINDOW, YAHOO_DATA_INTERVAL, data_file=DATA_FILE)
+    elif PLOT_TYPE == "plot_rolling_correlation":
+        saved_plot = plot_rolling_correlation(PLOT_TICKER, PLOT_SECOND_TICKER, ML_CORRELATION_WINDOW, YAHOO_DATA_INTERVAL, data_file=DATA_FILE)
+
+    print(f"Saved high-resolution plot to {saved_plot}")
+
+
+if __name__ == "__main__":
+    main()

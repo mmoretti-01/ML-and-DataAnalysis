@@ -2,7 +2,7 @@ PYTHON ?= python
 CXX ?= clang++
 CXXFLAGS ?= -std=c++17 -dynamiclib
 
-.PHONY: help install cpp app stocks crypto
+.PHONY: help install cpp app stocks crypto options
 
 help:
 	@echo "Available targets:"
@@ -11,6 +11,7 @@ help:
 	@echo "  app      Start the Streamlit app"
 	@echo "  stocks   Run the stocks entrypoint"
 	@echo "  crypto   Run the crypto entrypoint"
+	@echo "  options  Run the Black-Scholes example"
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt
@@ -28,3 +29,6 @@ stocks: cpp
 
 crypto: cpp
 	$(PYTHON) main_crypto.py
+
+options:
+	$(PYTHON) main_options.py

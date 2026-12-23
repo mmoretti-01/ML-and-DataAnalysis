@@ -24,13 +24,14 @@ Run `make help` to list the available targets.
 | `make app` | Build the C++ library if needed, then start the local Streamlit app. |
 | `make stocks` | Build the C++ library if needed, then run `main_stocks.py`. |
 | `make crypto` | Build the C++ library if needed, then run `main_crypto.py`. |
+| `make options` | Run the Black-Scholes pricing and implied-volatility example. |
 | `make help` | Print the list of Make targets. |
 
 The Makefile uses `python` by default. Override it if your environment uses another command, for example `make install PYTHON=python3`.
 
 ## Browser app
 
-The app is in `app/app.py`. Choose **Stocks** or **Crypto**, then choose a plot or an ML prediction. Sidebar sections group the ticker, model, input-feature, data-range, feature-window, and walk-forward settings; the sections can be collapsed.
+The app is in `app/app.py`. Choose a plot, an ML prediction, or the **Options** calculator. Stocks or Crypto market settings are shown for plots and ML. The Options page takes manual contract inputs and displays a theoretical Black-Scholes price and implied volatility.
 
 For plots, the page displays the generated image. For ML, it places the final holdout benchmark and model scores first, followed by the test window, row counts, and fold-level validation results. Raw Python output is available in an expandable section.
 
@@ -49,7 +50,9 @@ python main_stocks.py
 python main_crypto.py
 ```
 
-Build the C++ library first with `make cpp` when using these commands directly. Each entrypoint fetches the data it needs.
+`main_options.py` is a separate entrypoint for option calculations. Set its example contract values near the top, then run `python main_options.py` or `make options`. The `options/black_scholes.py` module calculates closed-form European call and put prices and uses bisection to infer implied volatility from a market option price. It currently uses manually entered example values; it does not fetch option-chain data. Only the stocks and crypto entrypoints need the C++ library.
+
+Build the C++ library first with `make cpp` when using the stocks or crypto commands directly. Those entrypoints fetch the data they need.
 
 ### Plot settings
 
@@ -76,10 +79,12 @@ Quant/
 ├── app/               # Streamlit browser interface
 ├── data/              # Yahoo Finance and Binance fetchers and archives
 ├── ml/                # Dataset preparation, models, benchmarks, evaluation
+├── options/           # Black-Scholes pricing and implied volatility
 ├── plots/             # Plot functions and generated plot results
 ├── cpp/               # C++ functions and Python bridge
 ├── Makefile           # Install, build, and run commands
 ├── main_crypto.py     # Crypto script settings
+├── main_options.py    # Options example settings
 ├── main_stocks.py     # Stock script settings
 └── requirements.txt   # Python dependencies
 ```

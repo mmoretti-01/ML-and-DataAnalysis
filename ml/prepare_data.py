@@ -19,8 +19,8 @@ INTERVAL = "1m"
 
 def past_realized_volatility(returns, window_bars, days=1):
     """Calculate trailing realized volatility on a daily scale."""
-    windows = (returns[start : start + window_bars] for start in range(len(returns) - window_bars + 1))
-    values = np.array([np.sqrt(np.sum(window**2) / days) for window in windows])
+    cumulative_squared_returns = np.r_[0, np.cumsum(returns**2)]
+    values = np.sqrt((cumulative_squared_returns[window_bars:] - cumulative_squared_returns[:-window_bars]) / days)
     return np.r_[np.full(window_bars, np.nan), values]
 
 
@@ -102,13 +102,8 @@ def prepare_dataset(
         frame[f"har_rv_{days}d"] = past_har_volatility(target_returns, timestamps, days, interval_minutes)
 
     if task == "volatility":
-        future_windows = (
-            target_returns[start : start + horizon]
-            for start in range(len(target_returns) - horizon + 1)
-        )
-        future_volatility = np.array(
-            [np.sqrt(np.sum(window**2)) for window in future_windows]
-        )
+        cumulative_squared_returns = np.r_[0, np.cumsum(target_returns**2)]
+        future_volatility = np.sqrt(cumulative_squared_returns[horizon:] - cumulative_squared_returns[:-horizon])
         future_volatility[~valid_horizon] = np.nan
         frame["future_volatility"] = np.r_[
             future_volatility, np.full(horizon, np.nan)

@@ -10,5 +10,6 @@ venv/
 
 # Downloaded market data and generated plots
 data/*.npz
+data/archive_settings.json
 plots/results/
 cpp/*.dylib

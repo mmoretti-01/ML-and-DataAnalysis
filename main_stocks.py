@@ -1,4 +1,6 @@
-from data.data_export import DATA_FILE, export_price_array
+import numpy as np
+
+from data.data_export import DATA_FILE
 from ml.train_models import train_models
 from plots import compare_stocks, plot_high_low, plot_high_low_range, plot_returns, plot_rolling_correlation, plot_stock, plot_volatility
 
@@ -36,12 +38,18 @@ ML_TICKERS = (ML_TARGET_TICKER,) + ML_RELATED_TICKERS
 
 
 def main():
-    if MODE == "ml":
-        export_price_array(tickers=ML_TICKERS, days=YAHOO_DATA_DAYS, interval=YAHOO_DATA_INTERVAL)
-        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_VOLATILITY_WINDOW, correlation_window=ML_CORRELATION_WINDOW, horizon=ML_HORIZON, interval=YAHOO_DATA_INTERVAL, task=ML_TASK, model_names=ML_MODELS, tree_max_depth=ML_TREE_MAX_DEPTH, har_windows_days=ML_HAR_WINDOWS_DAYS, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS)
-        return
+    if not DATA_FILE.exists():
+        raise SystemExit("No saved stock data; run `make fetch-stocks` or update it from the app's Archive page first.")
+    with np.load(DATA_FILE, allow_pickle=False) as saved:
+        saved_tickers = saved["tickers"].astype(str).tolist()
+        interval = str(saved["interval"].item()) if "interval" in saved.files else ""
+    required_tickers = ML_TICKERS if MODE == "ml" else PLOT_TICKERS
+    if not interval or not set(required_tickers).issubset(saved_tickers):
+        raise SystemExit("Saved stock data does not contain the configured tickers or interval metadata; update it from the Archive page first.")
 
-    export_price_array(tickers=PLOT_TICKERS, days=YAHOO_DATA_DAYS, interval=YAHOO_DATA_INTERVAL)
+    if MODE == "ml":
+        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_VOLATILITY_WINDOW, correlation_window=ML_CORRELATION_WINDOW, horizon=ML_HORIZON, interval=interval, task=ML_TASK, model_names=ML_MODELS, tree_max_depth=ML_TREE_MAX_DEPTH, har_windows_days=ML_HAR_WINDOWS_DAYS, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS)
+        return
 
     if PLOT_TYPE == "plot_stock":
         saved_plot = plot_stock(PLOT_TICKER, data_file=DATA_FILE)
@@ -50,13 +58,13 @@ def main():
     elif PLOT_TYPE == "plot_high_low":
         saved_plot = plot_high_low(PLOT_TICKER, data_file=DATA_FILE)
     elif PLOT_TYPE == "plot_returns":
-        saved_plot = plot_returns(PLOT_TICKER, YAHOO_DATA_INTERVAL, data_file=DATA_FILE)
+        saved_plot = plot_returns(PLOT_TICKER, interval, data_file=DATA_FILE)
     elif PLOT_TYPE == "plot_high_low_range":
-        saved_plot = plot_high_low_range(PLOT_TICKER, YAHOO_DATA_INTERVAL, data_file=DATA_FILE)
+        saved_plot = plot_high_low_range(PLOT_TICKER, interval, data_file=DATA_FILE)
     elif PLOT_TYPE == "plot_volatility":
-        saved_plot = plot_volatility(PLOT_TICKER, ML_VOLATILITY_WINDOW, YAHOO_DATA_INTERVAL, data_file=DATA_FILE)
+        saved_plot = plot_volatility(PLOT_TICKER, ML_VOLATILITY_WINDOW, interval, data_file=DATA_FILE)
     elif PLOT_TYPE == "plot_rolling_correlation":
-        saved_plot = plot_rolling_correlation(PLOT_TICKER, PLOT_SECOND_TICKER, ML_CORRELATION_WINDOW, YAHOO_DATA_INTERVAL, data_file=DATA_FILE)
+        saved_plot = plot_rolling_correlation(PLOT_TICKER, PLOT_SECOND_TICKER, ML_CORRELATION_WINDOW, interval, data_file=DATA_FILE)
 
     print(f"Saved high-resolution plot to {saved_plot}")
 

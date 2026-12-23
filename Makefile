@@ -2,7 +2,7 @@ PYTHON ?= python
 CXX ?= clang++
 CXXFLAGS ?= -std=c++17 -dynamiclib
 
-.PHONY: help install cpp app stocks crypto options
+.PHONY: help install cpp app stocks crypto fetch-crypto fetch-stocks options
 
 help:
 	@echo "Available targets:"
@@ -11,6 +11,8 @@ help:
 	@echo "  app      Start the Streamlit app"
 	@echo "  stocks   Run the stocks entrypoint"
 	@echo "  crypto   Run the crypto entrypoint"
+	@echo "  fetch-crypto  Create or update the local crypto archive"
+	@echo "  fetch-stocks  Create or update the local stock archive"
 	@echo "  options  Run the Black-Scholes example"
 
 install:
@@ -29,6 +31,12 @@ stocks: cpp
 
 crypto: cpp
 	$(PYTHON) main_crypto.py
+
+fetch-crypto:
+	$(PYTHON) fetch_crypto.py
+
+fetch-stocks:
+	$(PYTHON) fetch_stocks.py
 
 options:
 	$(PYTHON) main_options.py

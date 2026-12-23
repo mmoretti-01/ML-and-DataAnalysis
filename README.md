@@ -11,7 +11,7 @@ make install
 make app
 ```
 
-`make app` builds the C++ shared library if needed, then starts the Streamlit app. Open the local address it prints in your browser. The app is named **No Idea** and runs on your computer. It fetches market data when you run an analysis, displays plots and ML results in the page, and shows progress while work is running. Stop it with `Ctrl+C` in the terminal.
+`make app` builds the C++ shared library if needed, then starts the Streamlit app. Open the local address it prints in your browser. The app is named **No Idea** and runs on your computer. Its **Archive** page controls downloaded data; plot and ML pages use the saved archive, display their results, and do not fetch data while an analysis runs. Stop it with `Ctrl+C` in the terminal.
 
 ## Make commands
 
@@ -23,7 +23,9 @@ Run `make help` to list the available targets.
 | `make cpp` | Build `cpp/libfunctions.dylib` on macOS. |
 | `make app` | Build the C++ library if needed, then start the local Streamlit app. |
 | `make stocks` | Build the C++ library if needed, then run `main_stocks.py`. |
-| `make crypto` | Build the C++ library if needed, then run `main_crypto.py`. |
+| `make crypto` | Build the C++ library if needed, then analyze the saved crypto archive. |
+| `make fetch-crypto` | Create or incrementally update the crypto archive from saved Archive page settings (or script defaults). |
+| `make fetch-stocks` | Create or incrementally update the stock archive from saved Archive page settings (or script defaults). |
 | `make options` | Run the Black-Scholes pricing and implied-volatility example. |
 | `make help` | Print the list of Make targets. |
 
@@ -31,7 +33,7 @@ The Makefile uses `python` by default. Override it if your environment uses anot
 
 ## Browser app
 
-The app is in `app/app.py`. Choose a plot, an ML prediction, or the **Options** calculator. Stocks or Crypto market settings are shown for plots and ML. The Options page takes manual contract inputs and displays a theoretical Black-Scholes price and implied volatility.
+The app is in `app/app.py`. Choose a plot, an ML prediction, the **Options** calculator, or **Archive**. On the Archive page, choose Stocks or Crypto, ticker(s), bar interval, and how many days to keep, then select **Save settings and update archive**. These settings are saved locally in `data/archive_settings.json` and used by `make fetch-stocks` and `make fetch-crypto` too. Plot and ML analyses use the saved archive without fetching data. After a volatility ML run, the Options page can use the final holdout forecast as its Black–Scholes volatility input. The option quote is still entered manually; the app does not fetch historical option quotes.
 
 For plots, the page displays the generated image. For ML, it places the final holdout benchmark and model scores first, followed by the test window, row counts, and fold-level validation results. Raw Python output is available in an expandable section.
 
@@ -50,9 +52,11 @@ python main_stocks.py
 python main_crypto.py
 ```
 
+The Archive page can create the first archive or update an existing one. Increasing the requested history (for example, 100 to 200 days) downloads the missing older span, merges it by timestamp with existing candles, and retains the most recent 200 days. Changing ticker selection or interval rebuilds the archive. `make fetch-stocks` and `make fetch-crypto` update the saved settings for their market; the Archive page is the easiest way to choose those settings.
+
 `main_options.py` is a separate entrypoint for option calculations. Set its example contract values near the top, then run `python main_options.py` or `make options`. The `options/black_scholes.py` module calculates closed-form European call and put prices and uses bisection to infer implied volatility from a market option price. It currently uses manually entered example values; it does not fetch option-chain data. Only the stocks and crypto entrypoints need the C++ library.
 
-Build the C++ library first with `make cpp` when using the stocks or crypto commands directly. Those entrypoints fetch the data they need.
+Build the C++ library first with `make cpp` when using the stocks or crypto commands directly. Both entrypoints read the saved archive. Use `make fetch-stocks` and `make fetch-crypto` to update it.
 
 ### Plot settings
 
@@ -64,10 +68,10 @@ The entrypoints expose the target ticker, prediction task, model choices, tree d
 
 - `ML_TASK`: `direction` predicts up or down, `return` predicts the percentage return over the horizon, and `volatility` predicts future realized volatility.
 - `ML_MODELS`: select one or more algorithms. Direction supports logistic regression and a decision tree. Return and volatility support linear regression and a decision tree.
-- `ML_FEATURES`: input columns can include simple returns, rolling volatility, positive, negative, or signed past semivolatility, and selected ticker correlations.
+- `ML_FEATURES`: input columns can include simple returns, rolling volatility, positive, negative, or signed past semivolatility, selected ticker correlations, and (for crypto volatility) generated HAR-RV windows such as `har_rv_1d`, `har_rv_7d`, and `har_rv_30d`.
 - `ML_TEST_DAYS`, `ML_VALIDATION_FOLDS`, and `ML_FINAL_TEST_DAYS`: configure the validation blocks and final holdout. The model is refit for each block, and training labels that reach into a test period are excluded.
 
-Every task reports a benchmark alongside selected models. Direction uses a majority-direction benchmark. Return reports median-return and zero-return benchmarks. Volatility reports a persistence benchmark. Crypto volatility can also report the HAR-RV benchmark using `ML_HAR_WINDOWS_DAYS`; the app exposes those windows for crypto volatility runs. Stocks leave HAR-RV disabled.
+Every task reports a benchmark alongside selected models. Direction uses a majority-direction benchmark. Return reports median-return and zero-return benchmarks. Volatility reports a persistence benchmark. Crypto volatility can also report the HAR-RV benchmark using `ML_HAR_WINDOWS_DAYS`; the app exposes those windows as model input features too, selected by default and removable in the feature picker. The benchmark is evaluated separately from the selected models. Stocks leave HAR-RV disabled.
 
 For a standard next-day HAR-RV comparison, use 1-hour bars with a 24-bar prediction horizon. With the default 1-, 7-, and 30-day HAR windows, a 14-day minimum training span, and 7-day validation and final test periods, allow at least 65 days of data.
 
@@ -89,7 +93,7 @@ Quant/
 └── requirements.txt   # Python dependencies
 ```
 
-Downloaded arrays and generated plots are local outputs and are excluded from Git. The data archives are recreated when you run an analysis.
+Downloaded arrays, archive settings, and generated plots are local outputs and are excluded from Git. The archives are updated from the Archive page or with the fetch Make targets.
 
 This is an educational research project. Model scores are experiments on historical data, not evidence that a model will predict future prices reliably.
 

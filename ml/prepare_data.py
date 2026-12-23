@@ -68,6 +68,7 @@ def prepare_dataset(
 
     target_returns = simple_returns(prices[target_ticker])
     frame = pd.DataFrame({"timestamp": timestamps})
+    frame["spot_price"] = prices[target_ticker]
     frame["simple_return"] = np.r_[np.nan, target_returns]
     frame["rolling_volatility"] = np.r_[
         np.full(volatility_window, np.nan),

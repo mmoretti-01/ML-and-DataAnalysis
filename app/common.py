@@ -1,5 +1,8 @@
 """Shared choices and small UI helpers for the Streamlit pages."""
 
+from pathlib import Path
+
+import numpy as np
 import streamlit as st
 
 
@@ -41,6 +44,24 @@ def history_limit(market, interval):
     if market == "Stocks" and interval in {"5m", "15m", "30m"}:
         return 60
     return 365
+
+
+def read_archive_info(data_file):
+    with np.load(data_file, allow_pickle=False) as saved:
+        interval = str(saved["interval"].item()) if "interval" in saved.files else ""
+        interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]] if interval else 0
+        timestamps = saved["timestamps"]
+        return {
+            "tickers": saved["tickers"].astype(str).tolist(),
+            "interval": interval,
+            "start": str(timestamps[0]),
+            "end": str(timestamps[-1]),
+            "rows": len(timestamps),
+            "days": max(1, int((len(timestamps) - 1) * interval_minutes / 1440)),
+        }
+
+
+read_crypto_archive_info = read_archive_info
 
 
 def scaled_progress(progress_bar, status, start, end):
@@ -133,6 +154,21 @@ def render_ml_results(results):
     detail_columns = st.columns(2)
     detail_columns[0].metric("Training rows", f"{final_test['training_rows']:,}")
     detail_columns[1].metric("Test rows", f"{final_test['test_rows']:,}")
+
+    if task == "volatility":
+        last_forecast = final_test["last_forecast"]
+        st.subheader("Last final-holdout volatility forecast")
+        forecast_columns = st.columns(len(last_forecast["predictions"]) + 1)
+        for column, (model_name, prediction) in zip(forecast_columns, last_forecast["predictions"].items()):
+            with column:
+                st.metric(f"{model_name.replace('_', ' ').title()} · forecast", format_metric(task, prediction))
+        with forecast_columns[-1]:
+            st.metric("Realized volatility", format_metric(task, last_forecast["actual_volatility"]))
+        st.caption(
+            f"Forecast origin: {last_forecast['timestamp']:%Y-%m-%d %H:%M} UTC · "
+            f"Outcome ends: {last_forecast['target_end']:%Y-%m-%d %H:%M} UTC · "
+            f"Spot price at origin: {last_forecast['spot_price']:.4f}"
+        )
 
     with st.expander("Validation folds and final holdout"):
         st.caption("Accuracy is higher-is-better; MAE is lower-is-better. Each date range shows the first and last test observations.")

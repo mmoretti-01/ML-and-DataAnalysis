@@ -1,4 +1,4 @@
-"""ML controls, data fetching, and walk-forward evaluation display."""
+"""ML controls and walk-forward evaluation display."""
 
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -7,18 +7,16 @@ import math
 import streamlit as st
 
 from data.crypto_data_export import DATA_FILE as CRYPTO_DATA_FILE
-from data.crypto_data_export import export_crypto_price_array
 from data.data_export import DATA_FILE as STOCK_DATA_FILE
-from data.data_export import export_price_array
 from ml.train_models import train_models
 
-from app.common import ML_FEATURES, MODELS_BY_TASK, history_limit, render_ml_results, scaled_progress, slider_with_number
+from common import ML_FEATURES, MODELS_BY_TASK, render_ml_results, scaled_progress, slider_with_number
 
 
-def render_ml_page(market, tickers):
-    interval_options = ("1m", "5m", "15m", "30m", "1h", "1d")
+def render_ml_page(market, tickers, archive_info=None):
     with st.sidebar.expander("Prediction", expanded=True):
-        target_ticker = st.selectbox("Target ticker", tickers, index=tickers.index("NVDA") if market == "Stocks" else 0)
+        default_index = tickers.index("NVDA") if market == "Stocks" and "NVDA" in tickers else 0
+        target_ticker = st.selectbox("Target ticker", tickers, index=default_index)
         task = st.selectbox("Prediction target", ("direction", "return", "volatility"))
     with st.sidebar.expander("Models and input features", expanded=True):
         model_options = dict(MODELS_BY_TASK[task])
@@ -30,13 +28,20 @@ def render_ml_page(market, tickers):
         har_windows_days = st.multiselect("HAR-RV windows (calendar days)", tuple(range(1, 91)), default=(1, 7, 30)) if task == "volatility" and market == "Crypto" else ()
         if har_windows_days:
             st.caption("For a standard next-day HAR-RV forecast, choose 1-hour bars and a 24-bar horizon.")
+        har_input_features = tuple(f"har_rv_{days}d" for days in har_windows_days) if task == "volatility" and market == "Crypto" else ()
+        available_features = (*ML_FEATURES, *har_input_features, *(f"correlation_{ticker.lower()}" for ticker in tickers if ticker != target_ticker))
+        default_features = ("simple_return", "rolling_volatility", *har_input_features)
         selected_features = st.multiselect(
             "Input features",
-            (*ML_FEATURES, *(f"correlation_{ticker.lower()}" for ticker in tickers if ticker != target_ticker)),
-            default=("simple_return", "rolling_volatility"),
+            available_features,
+            default=default_features,
         )
+        if har_input_features:
+            st.caption("Selected HAR-RV windows are available as trailing input features; the HAR-RV benchmark is evaluated separately.")
     with st.sidebar.expander("Data range", expanded=True):
-        interval = st.selectbox("Bar interval", interval_options, index=0)
+        interval = archive_info["interval"]
+        days = archive_info["days"]
+        st.caption(f"Using saved archive: {archive_info['start'][:10]} to {archive_info['end'][:10]} · {len(tickers)} ticker(s) · change it on the Archive page.")
         interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]]
         bars_per_day = 1440 // interval_minutes
         maximum_horizon = 7 * bars_per_day if task == "volatility" else 1440
@@ -44,13 +49,12 @@ def render_ml_page(market, tickers):
         horizon_days = max(1, math.ceil(horizon / bars_per_day))
         if task == "volatility":
             st.caption(f"Maximum: 7 days ({maximum_horizon:,} bars at {interval}). Current horizon: about {horizon / bars_per_day:.2f} days.")
-        max_days = history_limit(market, interval)
         minimum_block_days = horizon_days + 1 if task == "volatility" else 1
         default_block_days = max(7, horizon_days + 7) if task == "volatility" else (1 if market == "Stocks" else 7)
         minimum_train_days = 3 if market == "Stocks" else 14
         minimum_train_days += max(har_windows_days, default=1) if har_windows_days else 0
-        default_days = minimum_train_days + 2 * default_block_days + 14
-        days = slider_with_number("History (days)", min_value=1, max_value=max_days, value=min(max(6 if market == "Stocks" else 40, default_days), max_days), key="ml_history_days")
+        if market == "Stocks":
+            st.caption(f"Walk-forward setup needs about {minimum_train_days + 2 * default_block_days + 14} history days for its current defaults.")
     with st.sidebar.expander("Feature windows", expanded=False):
         volatility_window = slider_with_number("Volatility window (bars)", min_value=2, max_value=500, value=30, key="volatility_window")
         correlation_window = slider_with_number("Correlation window (bars)", min_value=2, max_value=500, value=30, key="correlation_window")
@@ -66,23 +70,18 @@ def render_ml_page(market, tickers):
             st.warning(f"Choose shorter test periods or fetch more data; this setup needs at least {minimum_train_days} training days plus one validation and one final test period.")
 
     if st.button("Run ML analysis", type="primary", disabled=not selected_features or not model_names or not has_enough_history):
+        st.session_state.pop("last_holdout_volatility", None)
         related_tickers = tuple(
             ticker for ticker in tickers
             if ticker != target_ticker and f"correlation_{ticker.lower()}" in selected_features
         )
-        all_tickers = (target_ticker, *related_tickers)
         data_file = STOCK_DATA_FILE if market == "Stocks" else CRYPTO_DATA_FILE
         log = StringIO()
         progress_bar = st.progress(0, text="Starting ML analysis…")
         status = st.empty()
-        report_fetch_progress = scaled_progress(progress_bar, status, 0.02, 0.48)
-        report_model_progress = scaled_progress(progress_bar, status, 0.50, 0.99)
+        report_model_progress = scaled_progress(progress_bar, status, 0.02, 0.99)
         try:
-            with st.spinner("Fetching data and running the model…"), redirect_stdout(log), redirect_stderr(log):
-                if market == "Stocks":
-                    export_price_array(tickers=all_tickers, days=days, interval=interval, progress_callback=report_fetch_progress)
-                else:
-                    export_crypto_price_array(tickers=all_tickers, days=days, interval=interval, progress_callback=report_fetch_progress)
+            with st.spinner("Running the model on saved market data…"), redirect_stdout(log), redirect_stderr(log):
                 results = train_models(
                     target_ticker=target_ticker,
                     related_tickers=related_tickers,
@@ -103,6 +102,13 @@ def render_ml_page(market, tickers):
                 )
             st.success("ML analysis complete")
             scaled_progress(progress_bar, status, 0, 1)(1, "Complete")
+            if task == "volatility":
+                st.session_state["last_holdout_volatility"] = {
+                    "target_ticker": target_ticker,
+                    **results["final_test"]["last_forecast"],
+                }
+            else:
+                st.session_state.pop("last_holdout_volatility", None)
             render_ml_results(results)
         except Exception as error:
             st.error(f"The ML analysis could not be completed: {error}")

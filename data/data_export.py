@@ -5,6 +5,8 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
+from data.archive_utils import merge_archive_data
+
 INFORMATION = ("Open", "High", "Low", "Close", "Volume")
 DATA_FILE = Path(__file__).resolve().parent / "stock_data.npz"
 
@@ -42,9 +44,7 @@ def export_price_array(tickers=("AAPL",), period="5d", interval="1h", days=None,
             ticker_chunk = 0
             while chunk_start < end:
                 chunk_end = min(chunk_start + timedelta(days=chunk_days), end)
-                chunks.append(
-                    fetch_prices(ticker, interval=interval, start=chunk_start, end=chunk_end)
-                )
+                chunks.append(fetch_prices(ticker, interval=interval, start=chunk_start, end=chunk_end))
                 completed += 1
                 ticker_chunk += 1
                 if progress_callback:
@@ -76,13 +76,42 @@ def export_price_array(tickers=("AAPL",), period="5d", interval="1h", days=None,
 
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(
-        output,
-        data=data,
-        tickers=np.asarray(tickers),
-        information=np.asarray(INFORMATION),
-        timestamps=timestamp_index,
-    )
+    np.savez_compressed(output, data=data, tickers=np.asarray(tickers), information=np.asarray(INFORMATION), timestamps=timestamp_index, interval=np.asarray(interval))
+    return data
+
+
+def update_price_array(tickers=("AAPL",), days=30, interval="1h", output=DATA_FILE, progress_callback=None):
+    tickers = (tickers,) if isinstance(tickers, str) else tuple(tickers)
+    output = Path(output)
+    if not output.exists():
+        return export_price_array(tickers=tickers, days=days, interval=interval, output=output, progress_callback=progress_callback)
+
+    with np.load(output, allow_pickle=False) as saved:
+        old_data = saved["data"]
+        old_tickers = saved["tickers"].astype(str).tolist()
+        old_information = saved["information"].astype(str).tolist()
+        old_timestamps = saved["timestamps"].astype(str).tolist()
+        old_interval = str(saved["interval"].item()) if "interval" in saved.files else ""
+
+    if old_tickers != list(tickers) or old_interval != interval:
+        print("Stock archive settings changed; downloading the configured history again.")
+        return export_price_array(tickers=tickers, days=days, interval=interval, output=output, progress_callback=progress_callback)
+
+    end = datetime.now(timezone.utc)
+    retention_start = end - timedelta(days=days)
+    oldest_timestamp = pd.to_datetime(old_timestamps[0], utc=True).to_pydatetime()
+    last_timestamp = pd.to_datetime(old_timestamps[-1], utc=True).to_pydatetime()
+    missing_days = max(1, (end - last_timestamp).days + 1, (oldest_timestamp - retention_start).days + 1)
+    update_days = min(days, missing_days)
+    temporary_output = output.with_name(f".{output.stem}_update.npz")
+    new_data = export_price_array(tickers=tickers, days=update_days, interval=interval, output=temporary_output, progress_callback=progress_callback)
+    with np.load(temporary_output, allow_pickle=False) as saved:
+        new_timestamps = saved["timestamps"].astype(str).tolist()
+    temporary_output.unlink()
+    merge_archive_data(old_data, old_timestamps, new_data, new_timestamps, tickers, old_information, interval, days, end, output)
+    with np.load(output, allow_pickle=False) as saved:
+        data = saved["data"]
+    print(f"Updated stock archive with shape {data.shape} at {output}")
     return data
 
 

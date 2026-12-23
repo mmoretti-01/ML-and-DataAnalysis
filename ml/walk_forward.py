@@ -36,7 +36,12 @@ def evaluate_walk_forward(dataset, train_task, features, target, horizon, interv
 
     train = dataset[dataset["timestamp"] + horizon_duration <= final_start]
     test = dataset[(dataset["timestamp"] >= final_start) & (dataset["timestamp"] + horizon_duration <= final_end)]
-    final_scores = train_task(train, test, features, target)
+    final_result = train_task(train, test, features, target, include_predictions=True)
+    if isinstance(final_result, tuple):
+        final_scores, final_predictions = final_result
+    else:
+        final_scores = final_result
+        final_predictions = {}
     if progress_callback:
         progress_callback(1.0, "Completed final test")
     print(f"Final test: training rows={len(train)}, test rows={len(test)}")
@@ -52,5 +57,9 @@ def evaluate_walk_forward(dataset, train_task, features, target, horizon, interv
             "training_rows": len(train),
             "test_rows": len(test),
             "scores": final_scores,
+            "predictions": final_predictions,
+            "actual_values": test[target].tolist(),
+            "spot_prices": test["spot_price"].tolist() if "spot_price" in test else [],
+            "timestamps": test["timestamp"].tolist(),
         },
     }

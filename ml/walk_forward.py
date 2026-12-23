@@ -58,7 +58,7 @@ def evaluate_walk_forward(dataset, train_task, features, target, horizon, interv
             "test_rows": len(test),
             "scores": final_scores,
             "predictions": final_predictions,
-            "actual_values": test[target].tolist(),
+            "actual_values": test[target].to_numpy().tolist(),
             "spot_prices": test["spot_price"].tolist() if "spot_price" in test else [],
             "timestamps": test["timestamp"].tolist(),
         },

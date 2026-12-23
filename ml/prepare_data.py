@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from analysis import forward_direction, rolling_correlation, rolling_semivolatility, rolling_volatility, simple_returns
+from options.kou.estimation import estimate_rolling_kou_parameters
 
 
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "stock_data.npz"
@@ -47,6 +48,8 @@ def prepare_dataset(
     task="direction",
     data_file=DATA_FILE,
     har_windows_days=(),
+    kou_estimation_window=0,
+    kou_estimate_step=1,
 ):
     with np.load(data_file, allow_pickle=False) as saved:
         data = saved["data"]
@@ -67,6 +70,17 @@ def prepare_dataset(
     prices = {ticker: values[target_has_price] for ticker, values in prices.items()}
 
     target_returns = simple_returns(prices[target_ticker])
+    if task == "kou_parameters":
+        log_returns = pd.Series(np.log1p(target_returns), index=timestamps[1:])
+        parameter_estimates = estimate_rolling_kou_parameters(log_returns, 365 * 1440 / interval_minutes, kou_estimation_window, kou_estimate_step)
+        current_parameters = parameter_estimates.add_prefix("kou_")
+        future_parameters = parameter_estimates.shift(-(horizon // kou_estimate_step)).add_prefix("future_")
+        future_parameters["target_timestamp"] = pd.Series(parameter_estimates.index, index=parameter_estimates.index).shift(-(horizon // kou_estimate_step))
+        spot_prices = pd.Series(prices[target_ticker], index=timestamps, name="spot_price")
+        dataset = spot_prices.to_frame().join(current_parameters).join(future_parameters).reset_index().rename(columns={"index": "timestamp"})
+        dataset = dataset[dataset["target_timestamp"] - dataset["timestamp"] == bar_duration * horizon]
+        return dataset.drop(columns="target_timestamp").dropna().reset_index(drop=True)
+
     frame = pd.DataFrame({"timestamp": timestamps})
     frame["spot_price"] = prices[target_ticker]
     frame["simple_return"] = np.r_[np.nan, target_returns]

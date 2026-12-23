@@ -35,6 +35,7 @@ MODELS_BY_TASK = {
     "direction": {"Logistic regression": "logistic_regression", "Decision tree": "decision_tree"},
     "return": {"Linear regression": "linear_regression", "Decision tree": "decision_tree"},
     "volatility": {"Linear regression": "linear_regression", "Decision tree": "decision_tree"},
+    "kou_parameters": {"Linear regression": "linear_regression", "Decision tree": "decision_tree"},
 }
 
 
@@ -96,6 +97,8 @@ def format_metric(task, value):
         return f"{value:.1%}"
     if task == "return":
         return f"{value:.4f}%"
+    if task == "kou_parameters":
+        return f"{value:.5g}"
     return f"{value * 100:.4f}%"
 
 
@@ -123,26 +126,40 @@ def render_ml_results(results):
     task = results["task"]
     final_test = results["final_test"]
     final_scores = final_test["scores"]
-    benchmark_scores = [(name, value) for name, value in final_scores.items() if "baseline" in name.lower() or "benchmark" in name.lower()]
-    baseline_score = benchmark_scores[0][1]
-    model_scores = [(name, value) for name, value in final_scores.items() if "baseline" not in name.lower() and "benchmark" not in name.lower()]
+    if task == "kou_parameters":
+        rows = []
+        for name, value in final_scores.items():
+            model_name, parameter_name = name.split(" · ")
+            parameter_name = parameter_name.removesuffix(" MAE")
+            row = next((item for item in rows if item["Parameter"] == parameter_name), None)
+            if row is None:
+                row = {"Parameter": parameter_name}
+                rows.append(row)
+            row[model_name] = format_metric(task, value)
+        st.subheader("Final holdout: Kou parameter MAE")
+        st.caption("Lower is better. Persistence carries the last training estimate forward; each model predicts all six parameters together.")
+        st.dataframe(rows, hide_index=True, width="stretch")
+    else:
+        benchmark_scores = [(name, value) for name, value in final_scores.items() if "baseline" in name.lower() or "benchmark" in name.lower()]
+        baseline_score = benchmark_scores[0][1]
+        model_scores = [(name, value) for name, value in final_scores.items() if "baseline" not in name.lower() and "benchmark" not in name.lower()]
+        st.subheader("Final holdout test: benchmarks vs models")
+        metric_columns = st.columns(len(benchmark_scores) + len(model_scores))
+        for column, (name, value) in zip(metric_columns, benchmark_scores):
+            with column:
+                st.metric(name, format_metric(task, value))
+        for column, (name, value) in zip(metric_columns[len(benchmark_scores):], model_scores):
+            improvement = value - baseline_score if task == "direction" else baseline_score - value
+            improvement *= 100 if task in {"direction", "volatility"} else 1
+            with column:
+                if abs(improvement) < 0.005:
+                    st.metric(name, format_metric(task, value), delta="No change vs baseline", delta_color="off")
+                else:
+                    st.metric(name, format_metric(task, value), delta=f"{improvement:+.2f} pp vs baseline")
 
-    st.subheader("Final holdout test: benchmarks vs models")
-    metric_columns = st.columns(len(benchmark_scores) + len(model_scores))
-    for column, (name, value) in zip(metric_columns, benchmark_scores):
-        with column:
-            st.metric(name, format_metric(task, value))
-    for column, (name, value) in zip(metric_columns[len(benchmark_scores):], model_scores):
-        improvement = value - baseline_score if task == "direction" else baseline_score - value
-        improvement *= 100 if task in {"direction", "volatility"} else 1
-        with column:
-            if abs(improvement) < 0.005:
-                st.metric(name, format_metric(task, value), delta="No change vs baseline", delta_color="off")
-            else:
-                st.metric(name, format_metric(task, value), delta=f"{improvement:+.2f} pp vs baseline")
-
+    task_label = "Kou parameter estimates" if task == "kou_parameters" else task.title()
     st.caption(
-        f"{results['target_ticker']} · {task.title()} · {results['horizon']} {results['interval']} bars · "
+        f"{results['target_ticker']} · {task_label} · {results['horizon']} {results['interval']} bars · "
         f"Features: {', '.join(results['features'])}"
     )
     test_start = final_test["test_start"]
@@ -169,6 +186,16 @@ def render_ml_results(results):
             f"Outcome ends: {last_forecast['target_end']:%Y-%m-%d %H:%M} UTC · "
             f"Spot price at origin: {last_forecast['spot_price']:.4f}"
         )
+    if task == "kou_parameters":
+        forecast = final_test["last_forecast"]
+        forecast_rows = []
+        for target, actual in forecast["actual_parameters"].items():
+            row = {"Parameter": target.removeprefix("future_"), "Estimated at target date": format_metric(task, actual)}
+            row.update({name.replace("_", " ").title(): format_metric(task, values[target]) for name, values in forecast["predicted_parameters"].items()})
+            forecast_rows.append(row)
+        st.subheader("Last holdout forecasted Kou parameters")
+        st.dataframe(forecast_rows, hide_index=True, width="stretch")
+        st.caption(f"Forecast origin: {forecast['timestamp']:%Y-%m-%d %H:%M} UTC · target estimate date: {forecast['target_end']:%Y-%m-%d %H:%M} UTC")
 
     with st.expander("Validation folds and final holdout"):
         st.caption("Accuracy is higher-is-better; MAE is lower-is-better. Each date range shows the first and last test observations.")

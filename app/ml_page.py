@@ -17,7 +17,8 @@ def render_ml_page(market, tickers, archive_info=None):
     with st.sidebar.expander("Prediction", expanded=True):
         default_index = tickers.index("NVDA") if market == "Stocks" and "NVDA" in tickers else 0
         target_ticker = st.selectbox("Target ticker", tickers, index=default_index)
-        task = st.selectbox("Prediction target", ("direction", "return", "volatility"))
+        tasks = ("direction", "return", "volatility", "kou_parameters") if market == "Crypto" else ("direction", "return", "volatility")
+        task = st.selectbox("Prediction target", tasks, format_func=lambda value: "Kou parameter estimates" if value == "kou_parameters" else value.title())
     with st.sidebar.expander("Models and input features", expanded=True):
         model_options = dict(MODELS_BY_TASK[task])
         if market == "Stocks":
@@ -31,11 +32,11 @@ def render_ml_page(market, tickers, archive_info=None):
         har_input_features = tuple(f"har_rv_{days}d" for days in har_windows_days) if task == "volatility" and market == "Crypto" else ()
         available_features = (*ML_FEATURES, *har_input_features, *(f"correlation_{ticker.lower()}" for ticker in tickers if ticker != target_ticker))
         default_features = ("simple_return", "rolling_volatility", *har_input_features)
-        selected_features = st.multiselect(
-            "Input features",
-            available_features,
-            default=default_features,
-        )
+        if task == "kou_parameters":
+            selected_features = ()
+            st.caption("Inputs are the latest rolling Kou parameter estimates. No extra feature selection is needed.")
+        else:
+            selected_features = st.multiselect("Input features", available_features, default=default_features)
         if har_input_features:
             st.caption("Selected HAR-RV windows are available as trailing input features; the HAR-RV benchmark is evaluated separately.")
     with st.sidebar.expander("Data range", expanded=True):
@@ -44,14 +45,22 @@ def render_ml_page(market, tickers, archive_info=None):
         st.caption(f"Using saved archive: {archive_info['start'][:10]} to {archive_info['end'][:10]} · {len(tickers)} ticker(s) · change it on the Archive page.")
         interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]]
         bars_per_day = 1440 // interval_minutes
-        maximum_horizon = 7 * bars_per_day if task == "volatility" else 1440
-        horizon = slider_with_number("Prediction horizon (bars)", min_value=1, max_value=maximum_horizon, value=min(60, maximum_horizon), key="prediction_horizon")
-        horizon_days = max(1, math.ceil(horizon / bars_per_day))
+        if task == "kou_parameters":
+            maximum_kou_window_days = max(7, min(90, days - 2))
+            kou_window_days = slider_with_number("Kou estimation window (days)", min_value=7, max_value=maximum_kou_window_days, value=min(30, maximum_kou_window_days), key="kou_estimation_window_days")
+            horizon_days = slider_with_number("Parameter forecast horizon (days)", min_value=1, max_value=max(1, min(30, days // 3)), value=1, key="kou_horizon_days")
+            horizon = horizon_days * bars_per_day
+            kou_step_days = 1
+            st.caption("Kou parameters are re-estimated once per day from the trailing window; ML forecasts the estimate at the selected future horizon.")
+        else:
+            maximum_horizon = 7 * bars_per_day if task == "volatility" else 1440
+            horizon = slider_with_number("Prediction horizon (bars)", min_value=1, max_value=maximum_horizon, value=min(60, maximum_horizon), key="prediction_horizon")
+            horizon_days = max(1, math.ceil(horizon / bars_per_day))
         if task == "volatility":
             st.caption(f"Maximum: 7 days ({maximum_horizon:,} bars at {interval}). Current horizon: about {horizon / bars_per_day:.2f} days.")
-        minimum_block_days = horizon_days + 1 if task == "volatility" else 1
-        default_block_days = max(7, horizon_days + 7) if task == "volatility" else (1 if market == "Stocks" else 7)
-        minimum_train_days = 3 if market == "Stocks" else 14
+        minimum_block_days = horizon_days + 1 if task in {"volatility", "kou_parameters"} else 1
+        default_block_days = max(7, horizon_days + 7) if task in {"volatility", "kou_parameters"} else (1 if market == "Stocks" else 7)
+        minimum_train_days = kou_window_days + 7 if task == "kou_parameters" else (3 if market == "Stocks" else 14)
         minimum_train_days += max(har_windows_days, default=1) if har_windows_days else 0
         if market == "Stocks":
             st.caption(f"Walk-forward setup needs about {minimum_train_days + 2 * default_block_days + 14} history days for its current defaults.")
@@ -69,9 +78,9 @@ def render_ml_page(market, tickers, archive_info=None):
         if not has_enough_history:
             st.warning(f"Choose shorter test periods or fetch more data; this setup needs at least {minimum_train_days} training days plus one validation and one final test period.")
 
-    if st.button("Run ML analysis", type="primary", disabled=not selected_features or not model_names or not has_enough_history):
+    if st.button("Run ML analysis", type="primary", disabled=(not selected_features and task != "kou_parameters") or not model_names or not has_enough_history):
         st.session_state.pop("last_holdout_volatility", None)
-        related_tickers = tuple(
+        related_tickers = () if task == "kou_parameters" else tuple(
             ticker for ticker in tickers
             if ticker != target_ticker and f"correlation_{ticker.lower()}" in selected_features
         )
@@ -98,17 +107,28 @@ def render_ml_page(market, tickers, archive_info=None):
                     test_days=test_days,
                     validation_folds=validation_folds,
                     final_test_days=final_test_days,
+                    kou_estimation_window=kou_window_days * bars_per_day if task == "kou_parameters" else None,
+                    kou_estimate_step=kou_step_days * bars_per_day if task == "kou_parameters" else None,
                     progress_callback=report_model_progress,
                 )
             st.success("ML analysis complete")
             scaled_progress(progress_bar, status, 0, 1)(1, "Complete")
             if task == "volatility":
+                st.session_state.pop("last_holdout_kou", None)
                 st.session_state["last_holdout_volatility"] = {
                     "target_ticker": target_ticker,
                     **results["final_test"]["last_forecast"],
                 }
+            elif task == "kou_parameters":
+                st.session_state.pop("last_holdout_volatility", None)
+                st.session_state["last_holdout_kou"] = {
+                    "target_ticker": target_ticker,
+                    "horizon_days": results["final_test"]["horizon_days"],
+                    **results["final_test"]["last_forecast"],
+                }
             else:
                 st.session_state.pop("last_holdout_volatility", None)
+                st.session_state.pop("last_holdout_kou", None)
             render_ml_results(results)
         except Exception as error:
             st.error(f"The ML analysis could not be completed: {error}")

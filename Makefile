@@ -33,10 +33,10 @@ crypto: cpp
 	$(PYTHON) main_crypto.py
 
 fetch-crypto:
-	$(PYTHON) fetch_crypto.py
+	$(PYTHON) -m data.fetch_crypto
 
 fetch-stocks:
-	$(PYTHON) fetch_stocks.py
+	$(PYTHON) -m data.fetch_stocks
 
 options:
 	$(PYTHON) main_options.py

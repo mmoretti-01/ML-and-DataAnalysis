@@ -1,7 +1,7 @@
 """Update the Yahoo Finance archive using the saved Archive page settings."""
 
-from data.archive_settings import settings_for
-from data.data_export import DATA_FILE, update_price_array
+from data.archive.settings import settings_for
+from data.providers.yahoo import DATA_FILE, update_price_array
 
 
 DEFAULT_TICKERS = ("NVDA", "AMD", "AVGO")

@@ -9,7 +9,7 @@ from ._time_axis import trading_time_positions
 
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
-DATA_FILE = PROJECT_DIR / "data" / "stock_data.npz"
+DATA_FILE = PROJECT_DIR / "data" / "local" / "stock_data.npz"
 PLOT_DIR = PROJECT_DIR / "plots" / "results"
 
 

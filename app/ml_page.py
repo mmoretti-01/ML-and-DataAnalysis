@@ -6,8 +6,8 @@ import math
 
 import streamlit as st
 
-from data.crypto_data_export import DATA_FILE as CRYPTO_DATA_FILE
-from data.data_export import DATA_FILE as STOCK_DATA_FILE
+from data.providers.binance import DATA_FILE as CRYPTO_DATA_FILE
+from data.providers.yahoo import DATA_FILE as STOCK_DATA_FILE
 from ml.train_models import train_models
 from ml.volatility_comparison import compare_volatility_horizons
 

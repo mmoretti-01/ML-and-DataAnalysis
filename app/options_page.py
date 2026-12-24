@@ -6,7 +6,7 @@ from io import StringIO
 
 import streamlit as st
 
-from data.crypto_data_export import DATA_FILE
+from data.providers.binance import DATA_FILE
 from ml.train_models import train_models
 from options.black_scholes import call_price, implied_volatility, put_price
 from options.kou.estimation import KouParameters

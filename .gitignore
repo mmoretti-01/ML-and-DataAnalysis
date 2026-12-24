@@ -9,7 +9,6 @@ venv/
 .DS_Store
 
 # Downloaded market data and generated plots
-data/*.npz
-data/archive_settings.json
+data/local/
 plots/results/
 cpp/*.dylib

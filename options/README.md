@@ -1,6 +1,6 @@
 # Options modules
 
-- `black_scholes.py` contains Black–Scholes pricing and implied-volatility functions.
+- `black_scholes/` contains Black–Scholes pricing and implied-volatility functions.
 - `kou/estimation.py` estimates Kou parameters from underlying log returns, either once or over rolling windows.
 - `kou/pricing.py` calculates European Kou call and put values with the deterministic Hh series, using Fourier integration when extreme jump parameters make the series unstable.
 - `heston/estimation.py` fits Heston parameters from historical log returns.

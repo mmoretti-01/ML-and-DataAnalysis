@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 
-SETTINGS_FILE = Path(__file__).resolve().with_name("archive_settings.json")
+SETTINGS_FILE = Path(__file__).resolve().parents[1] / "local" / "archive_settings.json"
 
 
 def load_archive_settings():
@@ -16,6 +16,7 @@ def load_archive_settings():
 def save_archive_settings(market, tickers, days, interval):
     settings = load_archive_settings()
     settings[market] = {"tickers": list(tickers), "days": int(days), "interval": interval}
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     SETTINGS_FILE.write_text(json.dumps(settings, indent=2) + "\n")
 
 

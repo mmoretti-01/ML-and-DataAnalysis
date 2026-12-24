@@ -1,6 +1,6 @@
 import numpy as np
 
-from data.crypto_data_export import DATA_FILE
+from data.providers.binance import DATA_FILE
 
 
 AVAILABLE_CRYPTO_TICKERS = ("BTCUSDT", "ETHUSDT", "BNBUSDT", "TRXUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "LTCUSDT", "BCHUSDT", "DOTUSDT")

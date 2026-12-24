@@ -1,6 +1,6 @@
 import numpy as np
 
-from data.data_export import DATA_FILE
+from data.providers.yahoo import DATA_FILE
 from ml.train_models import train_models
 from plots import compare_stocks, plot_high_low, plot_high_low_range, plot_returns, plot_rolling_correlation, plot_stock, plot_volatility
 

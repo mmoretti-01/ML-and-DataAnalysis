@@ -5,10 +5,10 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-from data.archive_utils import merge_archive_data
+from data.archive.merge import merge_archive_data
 
 INFORMATION = ("Open", "High", "Low", "Close", "Volume")
-DATA_FILE = Path(__file__).resolve().parent / "stock_data.npz"
+DATA_FILE = Path(__file__).resolve().parents[1] / "local" / "stock_data.npz"
 
 
 def fetch_prices(ticker="AAPL", period="5d", interval="1h", start=None, end=None):

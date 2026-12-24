@@ -9,7 +9,7 @@ from analysis import forward_direction, rolling_correlation, rolling_semivolatil
 from options.kou.estimation import estimate_rolling_kou_parameters, boundary_counts
 
 
-DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "stock_data.npz"
+DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "local" / "stock_data.npz"
 TARGET_TICKER = "AMD"
 RELATED_TICKERS = ("AVGO", "TSM", "ASML")
 VOLATILITY_WINDOW = 30

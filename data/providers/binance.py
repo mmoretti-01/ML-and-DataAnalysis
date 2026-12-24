@@ -8,11 +8,11 @@ import numpy as np
 import pandas as pd
 import requests
 
-from data.data_export import INFORMATION
-from data.archive_utils import merge_archive_data
+from data.providers.yahoo import INFORMATION
+from data.archive.merge import merge_archive_data
 
 
-DATA_FILE = Path(__file__).resolve().parent / "crypto_data.npz"
+DATA_FILE = Path(__file__).resolve().parents[1] / "local" / "crypto_data.npz"
 KLINES_URL = "https://data-api.binance.vision/api/v3/klines"
 
 

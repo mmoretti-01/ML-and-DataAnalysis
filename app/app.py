@@ -17,8 +17,8 @@ from common import read_archive_info
 from ml_page import render_ml_page
 from options_page import render_options_page
 from plot_page import render_plot_page
-from data.crypto_data_export import DATA_FILE as CRYPTO_DATA_FILE
-from data.data_export import DATA_FILE as STOCK_DATA_FILE
+from data.providers.binance import DATA_FILE as CRYPTO_DATA_FILE
+from data.providers.yahoo import DATA_FILE as STOCK_DATA_FILE
 
 
 st.set_page_config(page_title="No Idea", page_icon="📈", layout="wide")

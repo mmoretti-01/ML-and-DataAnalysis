@@ -1,6 +1,6 @@
 # Analysis
 
-Put functions here that calculate derived values from the raw array in `data/stock_data.npz`.
+Put functions here that calculate derived values from the raw array in `data/local/stock_data.npz`.
 
 Keep data fetching in `data/` and plotting in `plots/functions/`. Analysis functions can return values for plotting without changing the saved raw data.
 

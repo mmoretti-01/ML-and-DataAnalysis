@@ -1,6 +1,8 @@
-# ML & DataAnalysis
+# ML Forecasting & European Option Pricing
 
-A local Python project for exploring stock and crypto market data, creating plots, and comparing simple forecasting models.
+A project for exploring stock and crypto data, forecasting returns and realized volatility with machine learning, and calculating European option prices.
+
+> **Work in progress:** This project is actively being developed. Features, interfaces, and model experiments may change as it grows.
 
 ## Quick start
 
@@ -22,7 +24,7 @@ Run `make help` to list the available targets.
 | `make install` | Install packages from `requirements.txt` into the active Python environment. |
 | `make cpp` | Build `cpp/libfunctions.dylib` on macOS. |
 | `make app` | Build the C++ library if needed, then start the local Streamlit app. |
-| `make stocks` | Build the C++ library if needed, then run `main_stocks.py`. |
+| `make stocks` | Build the C++ library if needed, then run the stocks entrypoint. |
 | `make crypto` | Build the C++ library if needed, then analyze the saved crypto archive. |
 | `make fetch-crypto` | Create or incrementally update the crypto archive from saved Archive page settings (or script defaults). |
 | `make fetch-stocks` | Create or incrementally update the stock archive from saved Archive page settings (or script defaults). |
@@ -33,7 +35,7 @@ The Makefile uses `python` by default. Override it if your environment uses anot
 
 ## Browser app
 
-The app is in `app/app.py`. Choose a plot, an ML prediction, the **Options** calculator, or **Archive**. On the Archive page, choose Stocks or Crypto, ticker(s), bar interval, and how many days to keep, then select **Save settings and update archive**. These settings are saved locally in `data/archive_settings.json` and used by `make fetch-stocks` and `make fetch-crypto` too. Plot and ML analyses use the saved archive without fetching data. Options offers model-value pricing with Black–Scholes, Kou or Heston, or Black–Scholes implied volatility from a market quote. Black–Scholes and Kou share the ML walk-forward pipeline. For [Heston](options/README.md#heston-estimates), compare rolling and expanding fits under Machine learning → Crypto → Heston. Option quotes are entered manually; the app does not fetch them.
+The app is in `app/app.py`. Choose a plot, an ML prediction, the **Options** calculator, or **Archive**. On the Archive page, choose Stocks or Crypto, ticker(s), bar interval, and how many days to keep, then select **Save settings and update archive**. These settings are saved locally in `data/local/archive_settings.json` and used by `make fetch-stocks` and `make fetch-crypto` too. Plot and ML analyses use the saved archive without fetching data. Options offers model-value pricing with Black–Scholes, Kou or Heston, or Black–Scholes implied volatility from a market quote. Black–Scholes and Kou share the ML walk-forward pipeline. For [Heston](options/README.md#heston-estimates), compare rolling and expanding fits under Machine learning → Crypto → Heston. Option quotes are entered manually; the app does not fetch them.
 
 For plots, the page displays the generated image. For ML, it places the final holdout benchmark and model scores first, followed by the test window, row counts, and fold-level validation results. Raw Python output is available in an expandable section.
 
@@ -45,16 +47,16 @@ python -m streamlit run app/app.py
 
 ## Script entrypoints
 
-The `main_stocks.py` and `main_crypto.py` files provide the same workflows through settings near the top of each file. Set `MODE` to `"plot"` or `"ml"`, then run the corresponding script:
+The `entrypoints/main_stocks.py` and `entrypoints/main_crypto.py` files provide the same workflows through settings near the top of each file. Set `MODE` to `"plot"` or `"ml"`, then run the corresponding module:
 
 ```bash
-python main_stocks.py
-python main_crypto.py
+python -m entrypoints.main_stocks
+python -m entrypoints.main_crypto
 ```
 
 The Archive page can create the first archive or update an existing one. Increasing the requested history (for example, 100 to 200 days) downloads the missing older span, merges it by timestamp with existing candles, and retains the most recent 200 days. Changing ticker selection or interval rebuilds the archive. `make fetch-stocks` and `make fetch-crypto` update the saved settings for their market; the Archive page is the easiest way to choose those settings.
 
-`main_options.py` is a separate entrypoint for option calculations. Set its example contract values near the top, then run `python main_options.py` or `make options`. The `options/black_scholes.py` module calculates closed-form European call and put prices and uses bisection to infer implied volatility from a market option price. It currently uses manually entered example values; it does not fetch option-chain data. Only the stocks and crypto entrypoints need the C++ library.
+`entrypoints/main_options.py` is a separate entrypoint for option calculations. Set its example contract values near the top, then run `python -m entrypoints.main_options` or `make options`. The `options/black_scholes/` folder contains closed-form European call and put pricing and bisection for implied volatility from a market option price. It currently uses manually entered example values; it does not fetch option-chain data. Only the stocks and crypto entrypoints need the C++ library.
 
 Build the C++ library first with `make cpp` when using the stocks or crypto commands directly. Both entrypoints read the saved archive. Use `make fetch-stocks` and `make fetch-crypto` to update it.
 
@@ -70,7 +72,7 @@ The entrypoints expose the target ticker, prediction task, model choices, tree d
 - `ML_MODELS`: select one or more algorithms. Direction supports logistic regression and a decision tree. Return, volatility, and Kou parameter prediction support linear regression and a decision tree through the shared estimator factory in `ml/models.py`.
 - `ML_FEATURES`: input columns can include simple returns, rolling volatility, positive, negative, or signed past semivolatility, selected ticker correlations, and (for crypto volatility) generated HAR-RV windows such as `har_rv_1d`, `har_rv_7d`, and `har_rv_30d`.
 - `ML_TEST_DAYS`, `ML_VALIDATION_FOLDS`, and `ML_FINAL_TEST_DAYS`: configure the validation blocks and final holdout. The model is refit for each block, and training labels that reach into a test period are excluded.
-- `ML_KOU_ESTIMATION_WINDOW_DAYS`, `ML_KOU_ESTIMATE_STEP_DAYS`, and `ML_KOU_HORIZON_DAYS`: in `main_crypto.py`, set the trailing return history for each Kou fit, how often estimates are refreshed, and the number of days ahead to forecast. The horizon must be a multiple of the estimation step. The app exposes the estimation window and forecast horizon and refreshes estimates daily.
+- `ML_KOU_ESTIMATION_WINDOW_DAYS`, `ML_KOU_ESTIMATE_STEP_DAYS`, and `ML_KOU_HORIZON_DAYS`: in `entrypoints/main_crypto.py`, set the trailing return history for each Kou fit, how often estimates are refreshed, and the number of days ahead to forecast. The horizon must be a multiple of the estimation step. The app exposes the estimation window and forecast horizon and refreshes estimates daily.
 - `ML_KOU_SAMPLE_BARS` sets the number of archive bars per log return. Kou also supports `random_forest` with the selected tree depth.
 
 Every task reports a benchmark alongside selected models. Direction uses a majority-direction benchmark. Return reports median-return and zero-return benchmarks. Volatility reports a persistence benchmark. Kou reports a persistence benchmark for each parameter, using the current estimate at each forecast date. Crypto volatility can also report the HAR-RV benchmark using `ML_HAR_WINDOWS_DAYS`; the app exposes those windows as model input features too, selected by default and removable in the feature picker. The benchmark is evaluated separately from the selected models. Stocks leave HAR-RV disabled.
@@ -83,15 +85,19 @@ For a standard next-day HAR-RV comparison, use 1-hour bars with a 24-bar predict
 Quant/
 ├── analysis/          # Reusable market calculations
 ├── app/               # Streamlit browser interface
-├── data/              # Yahoo Finance and Binance fetchers, update scripts, and archives
+├── data/
+│   ├── providers/     # Yahoo Finance and Binance data functions
+│   ├── archive/       # Settings, merge logic, and fetch commands
+│   └── local/         # Downloaded archives and saved settings, excluded from Git
 ├── ml/                # Dataset preparation, models, benchmarks, evaluation
-├── options/           # Black–Scholes, Kou and Heston option calculations
+├── options/           # Option pricing models
+│   ├── black_scholes/ # Black–Scholes pricing and implied volatility
+│   ├── heston/        # Heston estimation and pricing
+│   └── kou/           # Kou estimation and pricing
 ├── plots/             # Plot functions and generated plot results
 ├── cpp/               # C++ functions and Python bridge
+├── entrypoints/        # Stocks, crypto, and options launch files
 ├── Makefile           # Install, build, and run commands
-├── main_crypto.py     # Crypto script settings
-├── main_options.py    # Options example settings
-├── main_stocks.py     # Stock script settings
 └── requirements.txt   # Python dependencies
 ```
 

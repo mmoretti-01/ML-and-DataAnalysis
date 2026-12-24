@@ -6,8 +6,8 @@ from pathlib import Path
 
 import streamlit as st
 
-from data.crypto_data_export import DATA_FILE as CRYPTO_DATA_FILE
-from data.data_export import DATA_FILE as STOCK_DATA_FILE
+from data.providers.binance import DATA_FILE as CRYPTO_DATA_FILE
+from data.providers.yahoo import DATA_FILE as STOCK_DATA_FILE
 from plots import (
     compare_stocks,
     plot_high_low,

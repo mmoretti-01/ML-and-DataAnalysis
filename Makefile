@@ -27,16 +27,16 @@ app: cpp
 	$(PYTHON) -m streamlit run app/app.py
 
 stocks: cpp
-	$(PYTHON) main_stocks.py
+	$(PYTHON) -m entrypoints.main_stocks
 
 crypto: cpp
-	$(PYTHON) main_crypto.py
+	$(PYTHON) -m entrypoints.main_crypto
 
 fetch-crypto:
-	$(PYTHON) -m data.fetch_crypto
+	$(PYTHON) -m data.archive.fetch_crypto
 
 fetch-stocks:
-	$(PYTHON) -m data.fetch_stocks
+	$(PYTHON) -m data.archive.fetch_stocks
 
 options:
-	$(PYTHON) main_options.py
+	$(PYTHON) -m entrypoints.main_options

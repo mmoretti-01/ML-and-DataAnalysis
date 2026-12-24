@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import requests
 
+from data.time_utils import days_to_bars, interval_to_minutes
 from data.providers.yahoo import INFORMATION
 from data.archive.merge import merge_archive_data
 
@@ -18,7 +19,7 @@ KLINES_URL = "https://data-api.binance.vision/api/v3/klines"
 
 def export_crypto_price_array(tickers=("BTCUSDT", "ETHUSDT", "BNBUSDT"), days=730, interval="1h", output=DATA_FILE, progress_callback=None):
     tickers = tuple(tickers)
-    interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]]
+    interval_minutes = interval_to_minutes(interval)
     interval_seconds = interval_minutes * 60
     end_seconds = int(datetime.now(timezone.utc).timestamp() // interval_seconds) * interval_seconds
     end = datetime.fromtimestamp(end_seconds, timezone.utc)
@@ -26,7 +27,7 @@ def export_crypto_price_array(tickers=("BTCUSDT", "ETHUSDT", "BNBUSDT"), days=73
     start_ms = int(start.timestamp() * 1000)
     end_ms = int(end.timestamp() * 1000) - 1
     histories = {}
-    pages_per_ticker = max(1, ceil(days * 1440 / interval_minutes / 1000))
+    pages_per_ticker = max(1, ceil(days_to_bars(days, interval_minutes) / 1000))
     for ticker_index, ticker in enumerate(tickers):
         rows = []
         next_start_ms = start_ms
@@ -43,13 +44,13 @@ def export_crypto_price_array(tickers=("BTCUSDT", "ETHUSDT", "BNBUSDT"), days=73
             if progress_callback:
                 fraction = (ticker_index + min(ticker_pages / pages_per_ticker, 1.0)) / len(tickers)
                 progress_callback(fraction, f"Fetched {ticker} data page {ticker_pages} of about {pages_per_ticker}")
-            next_start_ms = int(page[-1][0]) + 1
+            next_start_ms = int(page[-1][6]) + 1  # First millisecond after the last close.
 
         history = pd.DataFrame(
             rows,
             columns=["Open time", "Open", "High", "Low", "Close", "Volume", "Close time", "Quote volume", "Trades", "Taker buy base", "Taker buy quote", "Ignore",],
         )
-        history.index = pd.to_datetime(history["Open time"], unit="ms", utc=True)
+        history.index = pd.to_datetime(history["Close time"], unit="ms", utc=True) + pd.Timedelta(milliseconds=1)
         histories[ticker] = history.loc[:, list(INFORMATION)].astype(float)
         if progress_callback:
             message = f"Fetched {ticker} data" if rows else f"No data returned for {ticker}"
@@ -85,7 +86,7 @@ def update_crypto_price_array(tickers=("BTCUSDT", "ETHUSDT", "BNBUSDT"), days=73
         print("Crypto archive settings changed; downloading the configured history again.")
         return export_crypto_price_array(tickers, days, interval, output, progress_callback)
 
-    interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]]
+    interval_minutes = interval_to_minutes(interval)
     end_seconds = int(datetime.now(timezone.utc).timestamp() // (interval_minutes * 60)) * interval_minutes * 60
     end = datetime.fromtimestamp(end_seconds, timezone.utc)
     retention_start = end - timedelta(days=days)
@@ -103,7 +104,7 @@ def update_crypto_price_array(tickers=("BTCUSDT", "ETHUSDT", "BNBUSDT"), days=73
         new_timestamps = saved["timestamps"].astype(str).tolist()
     temporary_output.unlink()
 
-    merge_archive_data(old_data, old_timestamps, new_data, new_timestamps, tickers, old_information, interval, days, end, output)
+    merge_archive_data(old_data, old_timestamps, new_data, new_timestamps, tickers, old_information, interval, days, end, output, close_times=True)
     with np.load(output, allow_pickle=False) as saved:
         data = saved["data"]
     print(f"Updated crypto archive with shape {data.shape} at {output}")

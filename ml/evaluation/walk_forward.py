@@ -2,10 +2,11 @@
 
 import pandas as pd
 
+from data.time_utils import interval_to_minutes
+
 
 def evaluate_walk_forward(dataset, train_task, features, target, horizon, interval, test_days, validation_folds, final_test_days, progress_callback=None):
-    minutes_per_unit = {"m": 1, "h": 60, "d": 1440}
-    horizon_duration = pd.Timedelta(minutes=horizon * int(interval[:-1]) * minutes_per_unit[interval[-1]])
+    horizon_duration = pd.Timedelta(minutes=horizon * interval_to_minutes(interval))
     test_duration = pd.Timedelta(days=test_days)
     final_duration = pd.Timedelta(days=final_test_days)
     final_end = dataset["timestamp"].iloc[-1] + horizon_duration

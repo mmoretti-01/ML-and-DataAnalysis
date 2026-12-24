@@ -6,6 +6,7 @@ import math
 
 import streamlit as st
 
+from data.time_utils import bars_to_days, days_to_bars, interval_to_minutes
 from data.providers.binance import DATA_FILE as CRYPTO_DATA_FILE
 from data.providers.yahoo import DATA_FILE as STOCK_DATA_FILE
 from ml.train_models import train_models
@@ -25,8 +26,8 @@ def render_ml_page(market, tickers, archive_info=None):
     if task == "heston":
         return render_heston_forecasts(target_ticker, archive_info)
     interval = archive_info["interval"]
-    interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]]
-    bars_per_day = 1440 // interval_minutes
+    interval_minutes = interval_to_minutes(interval)
+    bars_per_day = days_to_bars(1, interval_minutes)
     model_task = "volatility" if task == "volatility_comparison" else task
     with st.sidebar.expander("Models and input features", expanded=True):
         model_options = dict(MODELS_BY_TASK[model_task])
@@ -52,7 +53,7 @@ def render_ml_page(market, tickers, archive_info=None):
             selected_horizon_labels = st.multiselect("Forecast horizons", tuple(available_horizons), default=tuple(available_horizons))
             horizons = {label: available_horizons[label] for label in selected_horizon_labels}
             horizon = max(horizons.values(), default=1)
-            horizon_days = max(1, math.ceil(horizon * interval_minutes / 1440))
+            horizon_days = max(1, math.ceil(bars_to_days(horizon, interval_minutes)))
             selected_features = st.multiselect("Input features", available_features, default=default_features)
         else:
             selected_features = st.multiselect("Input features", available_features, default=default_features)

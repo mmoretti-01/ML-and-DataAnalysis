@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 
+from data.time_utils import days_to_bars
 from options.heston.parameters import HestonParameters
 from options.heston.estimation import estimate_rolling_heston_parameters
 
@@ -22,7 +23,7 @@ def backtest_heston(prices, interval_minutes, window_days, horizon_days, block_h
         raise ValueError("Choose a positive horizon and a candle interval that divides a day.")
     if not np.isfinite(prices).all() or (prices <= 0).any() or not (prices.index.to_series().diff().iloc[1:] == pd.Timedelta(minutes=interval_minutes)).all():
         raise ValueError("Heston needs positive, evenly spaced closing prices without gaps.")
-    bars_per_day = 1440 // interval_minutes
+    bars_per_day = days_to_bars(1, interval_minutes)
     horizon = horizon_days * bars_per_day
     if len(prices) <= window_days * bars_per_day + horizon:
         raise ValueError("The archive must cover the estimation window and forecast horizon.")

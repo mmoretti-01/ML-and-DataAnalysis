@@ -54,6 +54,8 @@ python -m entrypoints.main_stocks
 python -m entrypoints.main_crypto
 ```
 
+Binance timestamps mark the end of each completed candle in UTC. For example, the one-minute candle starting at 12:00 is recorded at 12:01. Rebuild any older archive labelled by opening time before updating it.
+
 The Archive page can create the first archive or update an existing one. Increasing the requested history (for example, 100 to 200 days) downloads the missing older span, merges it by timestamp with existing candles, and retains the most recent 200 days. Changing ticker selection or interval rebuilds the archive. `make fetch-stocks` and `make fetch-crypto` update the saved settings for their market; the Archive page is the easiest way to choose those settings.
 
 `entrypoints/main_options.py` is a separate entrypoint for option calculations. Set its example contract values near the top, then run `python -m entrypoints.main_options` or `make options`. The `options/black_scholes/` folder contains closed-form European call and put pricing and bisection for implied volatility from a market option price. It currently uses manually entered example values; it does not fetch option-chain data. Only the stocks and crypto entrypoints need the C++ library.
@@ -74,6 +76,8 @@ The entrypoints expose the target ticker, prediction task, model choices, tree d
 - `ML_TEST_DAYS`, `ML_VALIDATION_FOLDS`, and `ML_FINAL_TEST_DAYS`: configure the validation blocks and final holdout. The model is refit for each block, and training labels that reach into a test period are excluded.
 - `ML_KOU_ESTIMATION_WINDOW_DAYS`, `ML_KOU_ESTIMATE_STEP_DAYS`, and `ML_KOU_HORIZON_DAYS`: in `entrypoints/main_crypto.py`, set the trailing return history for each Kou fit, how often estimates are refreshed, and the number of days ahead to forecast. The horizon must be a multiple of the estimation step. The app exposes the estimation window and forecast horizon and refreshes estimates daily.
 - `ML_KOU_SAMPLE_BARS` sets the number of archive bars per log return. Kou also supports `random_forest` with the selected tree depth.
+
+The ML pipeline filters rows using the selected features, the target and the inputs needed by active benchmarks. An unused correlation no longer requires downloading the related asset. A selected HAR-RV benchmark still needs its full history even when the ML model omits HAR inputs.
 
 Every task reports a benchmark alongside selected models. Direction uses a majority-direction benchmark. Return reports median-return and zero-return benchmarks. Volatility reports a persistence benchmark. Kou reports a persistence benchmark for each parameter, using the current estimate at each forecast date. Crypto volatility can also report the HAR-RV benchmark using `ML_HAR_WINDOWS_DAYS`; the app exposes those windows as model input features too, selected by default and removable in the feature picker. The benchmark is evaluated separately from the selected models. Stocks leave HAR-RV disabled.
 

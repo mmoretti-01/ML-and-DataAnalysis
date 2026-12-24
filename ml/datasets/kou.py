@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 
+from data.time_utils import days_to_bars
 from options.kou.estimation import boundary_counts, estimate_rolling_kou_parameters
 
 
@@ -22,7 +23,7 @@ def prepare_kou_dataset(prices, timestamps, target_ticker, interval_minutes, bar
     start = (len(target_returns) - kou_estimation_window) % kou_estimate_step
     sampled = spot.iloc[start::kou_sample_bars]
     returns = np.log(sampled).diff().iloc[1:]
-    periods_per_year = 365 * 1440 / (interval_minutes * kou_sample_bars)
+    periods_per_year = days_to_bars(365, interval_minutes) / kou_sample_bars
     estimates = estimate_rolling_kou_parameters(returns, periods_per_year, kou_estimation_window // kou_sample_bars, kou_estimate_step // kou_sample_bars)
 
     current = estimates.drop(columns="annual_drift").add_prefix("kou_")

@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 
-def merge_archive_data(old_data, old_timestamps, new_data, new_timestamps, tickers, information, interval, days, end, output):
+def merge_archive_data(old_data, old_timestamps, new_data, new_timestamps, tickers, information, interval, days, end, output, close_times=False):
     timestamps = sorted(set(old_timestamps) | set(new_timestamps))
     time_positions = {timestamp: position for position, timestamp in enumerate(timestamps)}
     data = np.full((len(tickers), len(information), len(timestamps)), np.nan)
@@ -15,7 +15,7 @@ def merge_archive_data(old_data, old_timestamps, new_data, new_timestamps, ticke
             data[:, :, time_positions[timestamp]] = source_data[:, :, source_position]
 
     cutoff = (end - timedelta(days=days)).isoformat()
-    keep = [position for position, timestamp in enumerate(timestamps) if timestamp >= cutoff]
+    keep = [position for position, timestamp in enumerate(timestamps) if timestamp > cutoff or (timestamp == cutoff and not close_times)]
     timestamps = [timestamps[position] for position in keep]
     data = data[:, :, keep]
     output = Path(output)

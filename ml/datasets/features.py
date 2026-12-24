@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 
+from data.time_utils import days_to_bars
 from analysis import rolling_correlation, rolling_semivolatility, rolling_volatility, simple_returns
 
 
@@ -25,34 +26,43 @@ def past_har_variance(returns, days, bars_per_day):
     return values / days
 
 
-def build_past_features(prices, timestamps, target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval_minutes, har_windows_days):
+def build_past_features(prices, timestamps, target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval_minutes, har_windows_days, required=None):
     target_returns = simple_returns(prices[target_ticker])
     log_returns = np.r_[0.0, np.log1p(target_returns)]
-    bars_per_day = 1440 // interval_minutes
-    ewma_decay = 0.94 ** (1 / bars_per_day)
-    ewma_variance = np.zeros(len(timestamps))
-    for position in range(1, len(timestamps)):
-        ewma_variance[position] = ewma_decay * ewma_variance[position - 1] + (1 - ewma_decay) * log_returns[position] ** 2
-
+    bars_per_day = days_to_bars(1, interval_minutes)
     frame = pd.DataFrame({"timestamp": timestamps})
     frame["spot_price"] = prices[target_ticker]
     frame["simple_return"] = np.r_[np.nan, target_returns]
-    frame["ewma_variance"] = ewma_variance
-    frame["rolling_volatility"] = np.r_[np.full(volatility_window, np.nan), rolling_volatility(target_returns, volatility_window)]
+
+    if required is None or "ewma_variance" in required:
+        decay = 0.94 ** (1 / bars_per_day)
+        variance = np.zeros(len(timestamps))
+        for i in range(1, len(timestamps)):
+            variance[i] = decay * variance[i - 1] + (1 - decay) * log_returns[i] ** 2
+        frame["ewma_variance"] = variance
+
+    if required is None or "rolling_volatility" in required:
+        frame["rolling_volatility"] = np.r_[np.full(volatility_window, np.nan), rolling_volatility(target_returns, volatility_window)]
 
     for ticker in related_tickers:
         related_returns = simple_returns(prices[ticker])
         frame[f"correlation_{ticker.lower()}"] = np.r_[np.full(correlation_window, np.nan), rolling_correlation(target_returns, related_returns, correlation_window)]
 
-    frame["past_realized_volatility"] = past_realized_volatility(np.log1p(target_returns), horizon)
-    past_positive = rolling_semivolatility(target_returns, horizon, "positive")
-    past_negative = rolling_semivolatility(target_returns, horizon, "negative")
-    frame["past_positive_semivolatility"] = np.r_[np.full(horizon, np.nan), past_positive]
-    frame["past_negative_semivolatility"] = np.r_[np.full(horizon, np.nan), past_negative]
-    past_signed = np.where(past_positive >= past_negative, past_positive, -past_negative)
-    frame["past_signed_semivolatility"] = np.r_[np.full(horizon, np.nan), past_signed]
+    if required is None or "past_realized_volatility" in required:
+        frame["past_realized_volatility"] = past_realized_volatility(log_returns[1:], horizon)
+
+    signed = required is None or "past_signed_semivolatility" in required
+    if signed or "past_positive_semivolatility" in required:
+        positive = rolling_semivolatility(target_returns, horizon, "positive")
+        frame["past_positive_semivolatility"] = np.r_[np.full(horizon, np.nan), positive]
+    if signed or "past_negative_semivolatility" in required:
+        negative = rolling_semivolatility(target_returns, horizon, "negative")
+        frame["past_negative_semivolatility"] = np.r_[np.full(horizon, np.nan), negative]
+    if signed:
+        frame["past_signed_semivolatility"] = np.r_[np.full(horizon, np.nan), np.where(positive >= negative, positive, -negative)]
 
     for days in har_windows_days:
-        frame[f"har_rv_{days}d"] = past_har_variance(log_returns, days, bars_per_day)
+        if required is None or f"har_rv_{days}d" in required:
+            frame[f"har_rv_{days}d"] = past_har_variance(log_returns, days, bars_per_day)
 
     return frame

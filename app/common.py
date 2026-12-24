@@ -52,7 +52,6 @@ def history_limit(market, interval):
 def read_archive_info(data_file):
     with np.load(data_file, allow_pickle=False) as saved:
         interval = str(saved["interval"].item()) if "interval" in saved.files else ""
-        interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]] if interval else 0
         timestamps = saved["timestamps"]
         return {
             "tickers": saved["tickers"].astype(str).tolist(),
@@ -60,7 +59,7 @@ def read_archive_info(data_file):
             "start": str(timestamps[0]),
             "end": str(timestamps[-1]),
             "rows": len(timestamps),
-            "days": max(1, int((len(timestamps) - 1) * interval_minutes / 1440)),
+            "days": max(1, (pd.Timestamp(str(timestamps[-1])) - pd.Timestamp(str(timestamps[0]))).days),
         }
 
 

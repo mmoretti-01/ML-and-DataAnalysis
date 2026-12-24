@@ -2,6 +2,7 @@
 
 import pandas as pd
 
+from data.time_utils import bars_to_days, days_to_bars, interval_to_minutes
 from ml.prepare_data import CORRELATION_WINDOW, DATA_FILE, HORIZON, INTERVAL, RELATED_TICKERS, TARGET_TICKER, VOLATILITY_WINDOW, prepare_dataset
 from ml.tasks.direction import train_direction
 from ml.tasks.kou import KOU_FEATURES, KOU_TARGETS, predict_kou_parameters, train_kou_parameters
@@ -18,13 +19,13 @@ def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, v
     elif features is None:
         features = ["simple_return", "rolling_volatility", *[f"correlation_{ticker.lower()}" for ticker in related_tickers], "past_signed_semivolatility"]
     features = list(features)
-    interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]]
-    bars_per_day = 1440 // interval_minutes
+    interval_minutes = interval_to_minutes(interval)
+    bars_per_day = days_to_bars(1, interval_minutes)
     kou_estimation_window = kou_estimation_window or 30 * bars_per_day
     kou_estimate_step = kou_estimate_step or bars_per_day
     target = {"direction": "future_direction", "return": "future_return", "volatility": "future_volatility", "kou_parameters": list(KOU_TARGETS)}[task]
     har_features = [f"har_rv_{days}d" for days in har_windows_days] if task == "volatility" and har_windows_days else []
-    dataset = prepare_dataset(target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval, task, data_file, har_windows_days=har_windows_days if har_features else (), kou_estimation_window=kou_estimation_window, kou_estimate_step=kou_estimate_step, include_latest_kou=task == "kou_parameters", kou_sample_bars=kou_sample_bars)
+    dataset = prepare_dataset(target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval, task, data_file, har_windows_days=har_windows_days if har_features else (), kou_estimation_window=kou_estimation_window, kou_estimate_step=kou_estimate_step, include_latest_kou=task == "kou_parameters", kou_sample_bars=kou_sample_bars, features=features)
     if task == "kou_parameters":
         latest = dataset.tail(1)[["timestamp", "spot_price", *features]]
         print(f"Kou boundary hits over {dataset.attrs['window_count']} windows: {dataset.attrs['boundary_counts']}")
@@ -55,8 +56,7 @@ def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, v
 
     results = evaluate_walk_forward(dataset, train_task, features, target, horizon, interval, test_days, validation_folds, final_test_days, progress_callback=report_evaluation_progress)
     results["final_test"]["requested_days"] = final_test_days
-    interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]]
-    results["final_test"]["horizon_days"] = horizon * interval_minutes / 1440
+    results["final_test"]["horizon_days"] = bars_to_days(horizon, interval_minutes)
     if task == "volatility":
         final_test = results["final_test"]
         last_index = -1

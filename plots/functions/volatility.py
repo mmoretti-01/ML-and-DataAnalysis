@@ -4,6 +4,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
+from data.time_utils import interval_to_minutes
 from analysis import rolling_semivolatility, rolling_volatility, simple_returns
 from ._time_axis import trading_time_positions
 
@@ -11,13 +12,6 @@ from ._time_axis import trading_time_positions
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 DATA_FILE = PROJECT_DIR / "data" / "local" / "stock_data.npz"
 PLOT_DIR = PROJECT_DIR / "plots" / "results"
-
-
-def _interval_duration(interval):
-    if interval.endswith("m"):
-        return timedelta(minutes=int(interval[:-1]))
-    if interval.endswith("h"):
-        return timedelta(hours=int(interval[:-1]))
 
 
 def plot_volatility(ticker, window=60, interval="1m", data_file=DATA_FILE, compress_gaps=True, show_semivolatility=True):
@@ -35,7 +29,7 @@ def plot_volatility(ticker, window=60, interval="1m", data_file=DATA_FILE, compr
     timestamps = [timestamp for timestamp, keep in zip(timestamps, valid) if keep]
 
     returns = simple_returns(prices)
-    duration = _interval_duration(interval)
+    duration = timedelta(minutes=interval_to_minutes(interval)) if interval.endswith(("m", "h")) else None
     if duration is not None:
         gaps = np.array(
             [timestamps[index + 1] - timestamps[index] != duration for index in range(len(timestamps) - 1)]

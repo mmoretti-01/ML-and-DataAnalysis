@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from data.time_utils import interval_to_minutes
 from ml.datasets.features import build_past_features
 from ml.datasets.kou import prepare_kou_dataset
 from ml.datasets.targets import add_future_target
@@ -51,17 +52,35 @@ def prepare_dataset(
     kou_estimate_step=1,
     include_latest_kou=False,
     kou_sample_bars=1,
+    features=None,
 ):
+    if task == "kou_parameters":
+        related_tickers = ()
+    elif features is not None:
+        related_tickers = tuple(ticker for ticker in related_tickers if f"correlation_{ticker.lower()}" in features)
+
     prices, timestamps = load_prices(data_file, target_ticker, related_tickers)
-    interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]]
+    interval_minutes = interval_to_minutes(interval)
     bar_duration = pd.Timedelta(minutes=interval_minutes)
 
     if task == "kou_parameters":
         return prepare_kou_dataset(prices, timestamps, target_ticker, interval_minutes, bar_duration, horizon, kou_estimation_window, kou_estimate_step, include_latest_kou, kou_sample_bars)
 
-    frame = build_past_features(prices, timestamps, target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval_minutes, har_windows_days)
+    required = None if features is None else set(features)
+    if task == "volatility" and required is not None:
+        required.update(["simple_return", "past_realized_volatility", "ewma_variance"])
+        required.update(f"har_rv_{days}d" for days in har_windows_days)
+
+    frame = build_past_features(prices, timestamps, target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval_minutes, har_windows_days, required)
     frame = add_future_target(frame, prices[target_ticker], timestamps, horizon, bar_duration, task)
-    return frame.dropna().reset_index(drop=True)
+    if required is None:
+        return frame.dropna().reset_index(drop=True)
+
+    required.add(f"future_{task}")
+    unknown = required.difference(frame.columns)
+    if unknown:
+        raise ValueError(f"Unavailable features: {sorted(unknown)}")
+    return frame.dropna(subset=sorted(required)).reset_index(drop=True)
 
 
 if __name__ == "__main__":

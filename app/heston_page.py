@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from data.time_utils import interval_to_minutes
 from common import read_archive_info
 from data.providers.binance import DATA_FILE
 from ml.tasks.heston import compare_heston_forecasts, forecast_heston_parameters
@@ -16,7 +17,7 @@ def heston_history(ticker, archive, parameter_targets=False):
     interval = archive["interval"]
     if not interval:
         raise ValueError("Update the crypto archive to save its candle interval.")
-    minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]]
+    minutes = interval_to_minutes(interval)
     hours = [h for h in (1, 2, 3, 4, 6, 8, 12, 24) if 60 * h >= 2 * minutes and 60 * h % minutes == 0]
     if not hours or archive["days"] < 4:
         raise ValueError("Save at least four days of intraday crypto candles first.")

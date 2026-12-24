@@ -6,6 +6,7 @@ from io import StringIO
 
 import streamlit as st
 
+from data.time_utils import days_to_bars, interval_to_minutes
 from data.providers.binance import DATA_FILE
 from ml.train_models import train_models
 from options.black_scholes import call_price, implied_volatility, put_price
@@ -16,9 +17,8 @@ from common import kou_controls, show_kou_boundaries, ML_FEATURES, MODELS_BY_TAS
 
 
 def run_ml_forecast(pricing_model, target_ticker, interval, horizon_days, model_names, features, tree_max_depth, volatility_window, correlation_window, kou_window_days, test_days, validation_folds, final_test_days, forecast_config):
-    interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]]
-    bars_per_day = 1440 // interval_minutes
-    horizon = horizon_days * bars_per_day
+    interval_minutes = interval_to_minutes(interval)
+    horizon = days_to_bars(horizon_days, interval_minutes)
     task = "volatility" if pricing_model == "Black–Scholes" else "kou_parameters"
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
         results = train_models(
@@ -37,8 +37,8 @@ def run_ml_forecast(pricing_model, target_ticker, interval, horizon_days, model_
             test_days=test_days,
             validation_folds=validation_folds,
             final_test_days=final_test_days,
-            kou_estimation_window=kou_window_days * bars_per_day if task == "kou_parameters" else None,
-            kou_estimate_step=bars_per_day if task == "kou_parameters" else None,
+            kou_estimation_window=days_to_bars(kou_window_days, interval_minutes) if task == "kou_parameters" else None,
+            kou_estimate_step=days_to_bars(1, interval_minutes) if task == "kou_parameters" else None,
             kou_sample_bars=forecast_config["kou_sample_bars"],
         )
     forecast = {"target_ticker": target_ticker, "horizon_days": results["final_test"]["horizon_days"], "config": forecast_config, **results["final_test"]["last_forecast"]}
@@ -87,8 +87,7 @@ def render_options_page():
         default_ticker = "BTCUSDT" if "BTCUSDT" in tickers else tickers[0]
         target_ticker = st.sidebar.selectbox("Forecast ticker", tickers, index=tickers.index(default_ticker))
         interval = archive["interval"]
-        interval_minutes = int(interval[:-1]) * {"m": 1, "h": 60, "d": 1440}[interval[-1]]
-        bars_per_day = 1440 // interval_minutes
+        interval_minutes = interval_to_minutes(interval)
         horizon_max = max(1, min(30, archive["days"] // 3)) if pricing_model == "Kou" else 7
         horizon_days = st.sidebar.number_input("Forecast horizon and option expiry (days)", min_value=1, max_value=horizon_max, value=1)
         task = "volatility" if pricing_model == "Black–Scholes" else "kou_parameters"

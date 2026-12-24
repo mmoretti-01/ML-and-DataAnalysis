@@ -1,7 +1,7 @@
 import numpy as np
 from cpp.bridge import rolling_correlation as cpp_rolling_correlation
 
-
+#Checks array dimensions and chosen values before calling the linked cpp function.
 def rolling_correlation(first_returns, second_returns, window):
     """Calculate trailing Pearson correlation over paired return windows.
 

@@ -33,7 +33,7 @@ The Makefile uses `python` by default. Override it if your environment uses anot
 
 ## Browser app
 
-The app is in `app/app.py`. Choose a plot, an ML prediction, the **Options** calculator, or **Archive**. On the Archive page, choose Stocks or Crypto, ticker(s), bar interval, and how many days to keep, then select **Save settings and update archive**. These settings are saved locally in `data/archive_settings.json` and used by `make fetch-stocks` and `make fetch-crypto` too. Plot and ML analyses use the saved archive without fetching data. Options offers model-value pricing with Black–Scholes or Kou, or Black–Scholes implied volatility from a market quote. Its ML forecast controls run the same walk-forward pipeline as the ML page. Option quotes are entered manually; the app does not fetch them.
+The app is in `app/app.py`. Choose a plot, an ML prediction, the **Options** calculator, or **Archive**. On the Archive page, choose Stocks or Crypto, ticker(s), bar interval, and how many days to keep, then select **Save settings and update archive**. These settings are saved locally in `data/archive_settings.json` and used by `make fetch-stocks` and `make fetch-crypto` too. Plot and ML analyses use the saved archive without fetching data. Options offers model-value pricing with Black–Scholes, Kou or Heston, or Black–Scholes implied volatility from a market quote. Black–Scholes and Kou share the ML walk-forward pipeline. For [Heston](options/README.md#heston-estimates), compare rolling and expanding fits under Machine learning → Crypto → Heston. Option quotes are entered manually; the app does not fetch them.
 
 For plots, the page displays the generated image. For ML, it places the final holdout benchmark and model scores first, followed by the test window, row counts, and fold-level validation results. Raw Python output is available in an expandable section.
 
@@ -66,13 +66,14 @@ Set `PLOT_TYPE` and the ticker or ticker pair. Available plots include price, co
 
 The entrypoints expose the target ticker, prediction task, model choices, tree depth, feature list, horizon, feature windows, and walk-forward split settings.
 
-- `ML_TASK`: `direction` predicts up or down, `return` predicts the percentage return over the horizon, `volatility` predicts future realized volatility, and `kou_parameters` forecasts the next rolling Kou parameter estimates from crypto returns. For Kou, simple returns are used to estimate the rolling parameters; the ML inputs are the latest six parameter estimates, so the generic feature picker is hidden.
+- `ML_TASK`: `direction` predicts up or down, `return` predicts the percentage return over the horizon, `volatility` predicts future realized volatility, and `kou_parameters` predicts the rolling estimate at expiry. Kou fits drift and five pricing parameters from log returns. ML uses the five pricing parameters at the forecast date.
 - `ML_MODELS`: select one or more algorithms. Direction supports logistic regression and a decision tree. Return, volatility, and Kou parameter prediction support linear regression and a decision tree through the shared estimator factory in `ml/models.py`.
 - `ML_FEATURES`: input columns can include simple returns, rolling volatility, positive, negative, or signed past semivolatility, selected ticker correlations, and (for crypto volatility) generated HAR-RV windows such as `har_rv_1d`, `har_rv_7d`, and `har_rv_30d`.
 - `ML_TEST_DAYS`, `ML_VALIDATION_FOLDS`, and `ML_FINAL_TEST_DAYS`: configure the validation blocks and final holdout. The model is refit for each block, and training labels that reach into a test period are excluded.
-- `ML_KOU_ESTIMATION_WINDOW_DAYS`, `ML_KOU_ESTIMATE_STEP_DAYS`, and `ML_KOU_HORIZON_DAYS`: in `main_crypto.py`, set the trailing return history for each Kou fit, how often estimates are refreshed, and how far ahead ML predicts the next rolling parameter estimate. The app exposes the estimation window and forecast horizon and refreshes estimates daily.
+- `ML_KOU_ESTIMATION_WINDOW_DAYS`, `ML_KOU_ESTIMATE_STEP_DAYS`, and `ML_KOU_HORIZON_DAYS`: in `main_crypto.py`, set the trailing return history for each Kou fit, how often estimates are refreshed, and the number of days ahead to forecast. The horizon must be a multiple of the estimation step. The app exposes the estimation window and forecast horizon and refreshes estimates daily.
+- `ML_KOU_SAMPLE_BARS` sets the number of archive bars per log return. Kou also supports `random_forest` with the selected tree depth.
 
-Every task reports a benchmark alongside selected models. Direction uses a majority-direction benchmark. Return reports median-return and zero-return benchmarks. Volatility reports a persistence benchmark. Kou reports a persistence benchmark for each parameter, carrying the last training estimate forward. Crypto volatility can also report the HAR-RV benchmark using `ML_HAR_WINDOWS_DAYS`; the app exposes those windows as model input features too, selected by default and removable in the feature picker. The benchmark is evaluated separately from the selected models. Stocks leave HAR-RV disabled.
+Every task reports a benchmark alongside selected models. Direction uses a majority-direction benchmark. Return reports median-return and zero-return benchmarks. Volatility reports a persistence benchmark. Kou reports a persistence benchmark for each parameter, using the current estimate at each forecast date. Crypto volatility can also report the HAR-RV benchmark using `ML_HAR_WINDOWS_DAYS`; the app exposes those windows as model input features too, selected by default and removable in the feature picker. The benchmark is evaluated separately from the selected models. Stocks leave HAR-RV disabled.
 
 For a standard next-day HAR-RV comparison, use 1-hour bars with a 24-bar prediction horizon. With the default 1-, 7-, and 30-day HAR windows, a 14-day minimum training span, and 7-day validation and final test periods, allow at least 65 days of data.
 
@@ -84,7 +85,7 @@ Quant/
 ├── app/               # Streamlit browser interface
 ├── data/              # Yahoo Finance and Binance fetchers, update scripts, and archives
 ├── ml/                # Dataset preparation, models, benchmarks, evaluation
-├── options/           # Black–Scholes and Kou option calculations
+├── options/           # Black–Scholes, Kou and Heston option calculations
 ├── plots/             # Plot functions and generated plot results
 ├── cpp/               # C++ functions and Python bridge
 ├── Makefile           # Install, build, and run commands

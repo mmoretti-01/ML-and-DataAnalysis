@@ -4,13 +4,13 @@ import pandas as pd
 
 from ml.prepare_data import CORRELATION_WINDOW, DATA_FILE, HORIZON, INTERVAL, RELATED_TICKERS, TARGET_TICKER, VOLATILITY_WINDOW, prepare_dataset
 from ml.train_direction import train_direction
-from ml.train_kou import KOU_FEATURES, KOU_TARGETS, train_kou_parameters
+from ml.train_kou import KOU_FEATURES, KOU_TARGETS, predict_kou_parameters, train_kou_parameters
 from ml.train_return import train_return
 from ml.train_volatility import train_volatility
 from ml.walk_forward import evaluate_walk_forward
 
 
-def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, volatility_window=VOLATILITY_WINDOW, correlation_window=CORRELATION_WINDOW, horizon=HORIZON, interval=INTERVAL, task="direction", model_names=("decision_tree",), tree_max_depth=3, har_windows_days=(1, 7, 30), features=None, data_file=DATA_FILE, test_days=1, validation_folds=1, final_test_days=1, kou_estimation_window=None, kou_estimate_step=None, progress_callback=None):
+def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, volatility_window=VOLATILITY_WINDOW, correlation_window=CORRELATION_WINDOW, horizon=HORIZON, interval=INTERVAL, task="direction", model_names=("decision_tree",), tree_max_depth=3, har_windows_days=(1, 7, 30), features=None, data_file=DATA_FILE, test_days=1, validation_folds=1, final_test_days=1, kou_estimation_window=None, kou_estimate_step=None, progress_callback=None, kou_sample_bars=1):
     if progress_callback:
         progress_callback(0.0, "Preparing the ML dataset")
     if task == "kou_parameters":
@@ -24,7 +24,11 @@ def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, v
     kou_estimate_step = kou_estimate_step or bars_per_day
     target = {"direction": "future_direction", "return": "future_return", "volatility": "future_volatility", "kou_parameters": list(KOU_TARGETS)}[task]
     har_features = [f"har_rv_{days}d" for days in har_windows_days] if task == "volatility" and har_windows_days else []
-    dataset = prepare_dataset(target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval, task, data_file, har_windows_days=har_windows_days if har_features else (), kou_estimation_window=kou_estimation_window, kou_estimate_step=kou_estimate_step)
+    dataset = prepare_dataset(target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval, task, data_file, har_windows_days=har_windows_days if har_features else (), kou_estimation_window=kou_estimation_window, kou_estimate_step=kou_estimate_step, include_latest_kou=task == "kou_parameters", kou_sample_bars=kou_sample_bars)
+    if task == "kou_parameters":
+        latest = dataset.tail(1)[["timestamp", "spot_price", *features]]
+        print(f"Kou boundary hits over {dataset.attrs['window_count']} windows: {dataset.attrs['boundary_counts']}")
+        dataset = dataset.iloc[:-1]
     print(f"Target ticker: {target_ticker}")
     print(f"Target feature: {', '.join(target) if isinstance(target, list) else target}")
     print(f"Training features: {', '.join(features)}")
@@ -40,7 +44,8 @@ def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, v
         if task == "kou_parameters":
             return train_kou_parameters(train, test, selected_features, model_names, tree_max_depth, include_predictions=include_predictions)
         if task == "volatility":
-            return train_volatility(train, test, selected_features, selected_target, model_names, tree_max_depth, har_features, include_predictions=include_predictions)
+            context = dataset[(dataset["timestamp"] > train["timestamp"].max()) & (dataset["timestamp"] <= test["timestamp"].max())]
+            return train_volatility(train, test, selected_features, selected_target, model_names, tree_max_depth, har_features, horizon, context, include_predictions=include_predictions)
         selected_task = train_direction if task == "direction" else train_return
         return selected_task(train, test, selected_features, selected_target, model_names, tree_max_depth, har_features)
 
@@ -72,6 +77,17 @@ def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, v
             "actual_parameters": dict(zip(KOU_TARGETS, final_test["actual_values"][-1])),
             "predicted_parameters": {model_name: dict(zip(KOU_TARGETS, values[-1])) for model_name, values in final_test["predictions"].items()},
         }
+        # After scoring the holdout, refit on every completed horizon for the latest price.
+        predictions = predict_kou_parameters(dataset, latest, features, model_names, tree_max_depth)
+        results["latest_forecast"] = {
+            "timestamp": latest["timestamp"].iloc[0],
+            "target_end": latest["timestamp"].iloc[0] + pd.Timedelta(minutes=horizon * interval_minutes),
+            "spot_price": latest["spot_price"].iloc[0],
+            "predicted_parameters": {name: values.iloc[0].to_dict() for name, values in predictions.items()},
+        }
+        results["latest_forecast"]["predicted_parameters"]["persistence"] = dict(zip(KOU_TARGETS, latest[list(KOU_FEATURES)].iloc[0]))
+        results["kou_boundary_counts"] = dataset.attrs["boundary_counts"]
+        results["kou_window_count"] = dataset.attrs["window_count"]
     results.update({"target_ticker": target_ticker, "task": task, "horizon": horizon, "interval": interval, "features": features, "model_names": model_names, "tree_max_depth": tree_max_depth, "har_windows_days": har_windows_days if har_features else (), "kou_estimation_window": kou_estimation_window if task == "kou_parameters" else None, "kou_estimate_step": kou_estimate_step if task == "kou_parameters" else None})
     return results
 

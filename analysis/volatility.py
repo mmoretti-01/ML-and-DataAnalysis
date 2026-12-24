@@ -2,7 +2,7 @@ import numpy as np
 from cpp.bridge import rolling_semivolatility as cpp_rolling_semivolatility
 from cpp.bridge import rolling_volatility as cpp_rolling_volatility
 
-
+#Checks array dimension and selected values passing them to the linked cpp function.
 def rolling_volatility(returns, window):
     """Calculate trailing sample standard deviation for each return window.
 

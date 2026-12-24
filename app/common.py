@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import streamlit as st
 
 
@@ -22,6 +23,7 @@ PLOT_OPTIONS = {
     "Returns": "plot_returns",
     "High-low range": "plot_high_low_range",
     "Volatility": "plot_volatility",
+    "Volatility only": "plot_volatility_only",
     "Rolling correlation": "plot_rolling_correlation",
 }
 ML_FEATURES = (
@@ -33,9 +35,9 @@ ML_FEATURES = (
 )
 MODELS_BY_TASK = {
     "direction": {"Logistic regression": "logistic_regression", "Decision tree": "decision_tree"},
-    "return": {"Linear regression": "linear_regression", "Decision tree": "decision_tree"},
-    "volatility": {"Linear regression": "linear_regression", "Decision tree": "decision_tree"},
-    "kou_parameters": {"Linear regression": "linear_regression", "Decision tree": "decision_tree"},
+    "return": {"Linear regression": "linear_regression", "Decision tree": "decision_tree", "Random forest": "random_forest", "Gradient boosting": "gradient_boosting"},
+    "volatility": {"Linear regression": "linear_regression", "Decision tree": "decision_tree", "Random forest": "random_forest", "Gradient boosting": "gradient_boosting"},
+    "kou_parameters": {"Linear regression": "linear_regression", "Decision tree": "decision_tree", "Random forest": "random_forest"},
 }
 
 
@@ -102,7 +104,13 @@ def format_metric(task, value):
     return f"{value * 100:.4f}%"
 
 
+def format_score(task, name, value):
+    return f"{value:.4f}" if task == "volatility" and name.endswith("QLIKE") else format_metric(task, value)
+
+
 def compact_metric_name(name):
+    if " · " in name:
+        return name
     if "median return" in name.lower():
         return "Median baseline"
     if "zero return" in name.lower():
@@ -122,6 +130,19 @@ def compact_metric_name(name):
     return name
 
 
+def kou_controls(interval_minutes, window_days, horizon_days):
+    minutes = [interval_minutes] + [m for m in (5, 15, 30, 60) if m > interval_minutes and m % interval_minutes == 0]
+    sampling = st.selectbox("Kou return interval (minutes)", minutes)
+    st.caption(f"Predict the {window_days}-day estimate ending {horizon_days} day(s) ahead. Each prediction uses the five current pricing parameters.")
+    return sampling // interval_minutes
+
+
+def show_kou_boundaries(counts, windows):
+    if counts:
+        details = ", ".join(f"{name.replace('_', ' ')} ({count}/{windows})" for name, count in counts.items())
+        st.warning(f"Kou estimates reached fitting limits. Low errors may reflect these limits. {details}")
+
+
 def render_ml_results(results):
     task = results["task"]
     final_test = results["final_test"]
@@ -137,8 +158,17 @@ def render_ml_results(results):
                 rows.append(row)
             row[model_name] = format_metric(task, value)
         st.subheader("Final holdout: Kou parameter MAE")
-        st.caption("Lower is better. Persistence carries the last training estimate forward; each model predicts all six parameters together.")
+        show_kou_boundaries(results["kou_boundary_counts"], results["kou_window_count"])
+        st.caption("Lower is better. Persistence uses the current estimate at each forecast date. Scores measure rolling parameter errors, not option price errors.")
         st.dataframe(rows, hide_index=True, width="stretch")
+    elif task == "volatility":
+        rows = {}
+        for name, value in final_scores.items():
+            model_name, metric_name = name.split(" · ")
+            rows.setdefault(model_name, {"Model": model_name})[metric_name] = format_score(task, name, value)
+        st.subheader("Final holdout comparison")
+        st.caption("MAE is measured in volatility units. Lower QLIKE is better for variance forecasts.")
+        st.dataframe(list(rows.values()), hide_index=True, width="stretch")
     else:
         benchmark_scores = [(name, value) for name, value in final_scores.items() if "baseline" in name.lower() or "benchmark" in name.lower()]
         baseline_score = benchmark_scores[0][1]
@@ -190,12 +220,12 @@ def render_ml_results(results):
         forecast = final_test["last_forecast"]
         forecast_rows = []
         for target, actual in forecast["actual_parameters"].items():
-            row = {"Parameter": target.removeprefix("future_"), "Estimated at target date": format_metric(task, actual)}
+            row = {"Parameter": target.removeprefix("future_"), "Rolling estimate at expiry": format_metric(task, actual)}
             row.update({name.replace("_", " ").title(): format_metric(task, values[target]) for name, values in forecast["predicted_parameters"].items()})
             forecast_rows.append(row)
         st.subheader("Last holdout forecasted Kou parameters")
         st.dataframe(forecast_rows, hide_index=True, width="stretch")
-        st.caption(f"Forecast origin: {forecast['timestamp']:%Y-%m-%d %H:%M} UTC · target estimate date: {forecast['target_end']:%Y-%m-%d %H:%M} UTC")
+        st.caption(f"Forecast origin: {forecast['timestamp']:%Y-%m-%d %H:%M} UTC · forecast period ends: {forecast['target_end']:%Y-%m-%d %H:%M} UTC")
 
     with st.expander("Validation folds and final holdout"):
         st.caption("Accuracy is higher-is-better; MAE is lower-is-better. Each date range shows the first and last test observations.")
@@ -207,10 +237,10 @@ def render_ml_results(results):
                 "Train rows": f"{fold['training_rows']:,}",
                 "Test rows": f"{fold['test_rows']:,}",
             }
-            row.update({compact_metric_name(name): format_metric(task, value) for name, value in fold["scores"].items()})
+            row.update({compact_metric_name(name): format_score(task, name, value) for name, value in fold["scores"].items()})
             fold_rows.append(row)
         average_row = {"Fold": "Average", "Test window": "—", "Train rows": "—", "Test rows": "—"}
-        average_row.update({compact_metric_name(name): format_metric(task, value) for name, value in results["validation_average"].items()})
+        average_row.update({compact_metric_name(name): format_score(task, name, value) for name, value in results["validation_average"].items()})
         fold_rows.append(average_row)
         final_row = {
             "Fold": "Final holdout",
@@ -218,6 +248,44 @@ def render_ml_results(results):
             "Train rows": f"{final_test['training_rows']:,}",
             "Test rows": f"{final_test['test_rows']:,}",
         }
-        final_row.update({compact_metric_name(name): format_metric(task, value) for name, value in final_scores.items()})
+        final_row.update({compact_metric_name(name): format_score(task, name, value) for name, value in final_scores.items()})
         fold_rows.append(final_row)
         st.dataframe(fold_rows, hide_index=True, width="stretch")
+
+
+def render_volatility_comparison(results):
+    st.subheader("Realized volatility model comparison")
+    st.caption("MAE is measured in volatility units. QLIKE scores variance forecasts. Lower is better for both metrics.")
+    st.caption("Within each horizon, every model uses identical walk-forward folds and final test dates. Each horizon has its own forecast origins so its outcomes are fully observed.")
+    for section, score_key in (("Average validation scores", "validation_average"), ("Final holdout scores", "final_test")):
+        rows = {}
+        column_scores = {}
+        for horizon, result in results.items():
+            scores = result[score_key] if score_key == "validation_average" else result[score_key]["scores"]
+            for name, value in scores.items():
+                model_name, metric_name = name.split(" · ")
+                row = rows.setdefault(model_name, {"Model": model_name})
+                column = f"{horizon} {metric_name}"
+                row[column] = format_score("volatility", name, value)
+                column_scores.setdefault(column, {})[model_name] = value
+
+        def highlight_best_and_worst(row):
+            styles = []
+            for column in row.index:
+                values = column_scores.get(column, {})
+                value = values.get(row["Model"])
+                if value is None:
+                    styles.append("")
+                elif value == min(values.values()):
+                    styles.append("background-color: #174b35; color: #b7f5ce")
+                elif value == max(values.values()):
+                    styles.append("background-color: #572b30; color: #ffc0c5")
+                else:
+                    styles.append("")
+            return styles
+
+        st.markdown(f"**{section}**")
+        table = pd.DataFrame(list(rows.values()))
+        st.dataframe(table.style.apply(highlight_best_and_worst, axis=1), hide_index=True, width="stretch")
+    holdout_windows = ", ".join(f"{horizon}: {result['final_test']['test_start']:%Y-%m-%d}–{result['final_test']['test_end']:%Y-%m-%d} UTC" for horizon, result in results.items())
+    st.caption(f"Final holdout windows by horizon · {holdout_windows}")

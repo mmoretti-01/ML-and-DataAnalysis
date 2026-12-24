@@ -36,8 +36,8 @@ def run_plot(market, plot_kind, ticker, second_ticker, interval, window):
         return plot_returns(ticker, interval, data_file=data_file, compress_gaps=compress_gaps)
     if plot_kind == "plot_high_low_range":
         return plot_high_low_range(ticker, interval, data_file=data_file, compress_gaps=compress_gaps)
-    if plot_kind == "plot_volatility":
-        return plot_volatility(ticker, window, interval, data_file=data_file, compress_gaps=compress_gaps)
+    if plot_kind in {"plot_volatility", "plot_volatility_only"}:
+        return plot_volatility(ticker, window, interval, data_file=data_file, compress_gaps=compress_gaps, show_semivolatility=plot_kind == "plot_volatility")
     return plot_rolling_correlation(ticker, second_ticker, window, interval, data_file=data_file, compress_gaps=compress_gaps)
 
 
@@ -56,7 +56,7 @@ def render_plot_page(market, tickers, archive_info=None):
         interval = archive_info["interval"]
         st.caption(f"Using saved archive: {archive_info['start'][:10]} to {archive_info['end'][:10]} · {len(tickers)} ticker(s) · change it on the Archive page.")
     window = 30
-    if plot_kind in {"plot_volatility", "plot_rolling_correlation"}:
+    if plot_kind in {"plot_volatility", "plot_volatility_only", "plot_rolling_correlation"}:
         with st.sidebar.expander("Plot settings", expanded=True):
             window = slider_with_number("Rolling window (bars)", min_value=2, max_value=500, value=30, key="plot_window")
 

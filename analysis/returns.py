@@ -1,13 +1,7 @@
 import numpy as np
 
-
+#Shifts array such that the same index relates the values used for returns. Determines simple returns.
 def simple_returns(prices):
-    """Return consecutive simple returns, aligned to the later price.
-
-    The result has one fewer item than ``prices``. Its item at index ``i`` is
-    the return from ``prices[i]`` to ``prices[i + 1]``. Invalid or non-positive
-    prices produce NaN so gaps do not become misleading returns.
-    """
     prices = np.asarray(prices, dtype=float)
     if prices.ndim != 1:
         raise ValueError("prices must be a one-dimensional sequence")
@@ -20,14 +14,8 @@ def simple_returns(prices):
     return result
 
 
+#Similar shift as above, here using horizin instead of one unit. Comparison determines price up 1 or price down 0.
 def forward_direction(prices, horizon=15):
-    """Label whether price is up after ``horizon`` observations.
-
-    Labels align to the starting price: item ``i`` compares ``prices[i]``
-    with ``prices[i + horizon]``. Returns 1 for up, 0 for flat/down, and NaN
-    when any price in that interval is missing or invalid. The final
-    ``horizon`` prices have no future label and are omitted.
-    """
     prices = np.asarray(prices, dtype=float)
     if prices.ndim != 1:
         raise ValueError("prices must be a one-dimensional sequence")

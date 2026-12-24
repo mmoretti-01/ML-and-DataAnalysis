@@ -89,14 +89,21 @@ Quant/
 │   ├── providers/     # Yahoo Finance and Binance data functions
 │   ├── archive/       # Settings, merge logic, and fetch commands
 │   └── local/         # Downloaded archives and saved settings, excluded from Git
-├── ml/                # Dataset preparation, models, benchmarks, evaluation
+├── ml/
+│   ├── datasets/      # Features, targets, and Kou dataset preparation
+│   ├── tasks/         # Training routines by prediction target
+│   ├── benchmarks/    # Baseline forecasts
+│   ├── evaluation/    # Walk-forward and horizon comparisons
+│   ├── models.py      # Shared estimator creation and fitting
+│   ├── prepare_data.py  # Public dataset preparation function
+│   └── train_models.py  # Main ML workflow coordinator
 ├── options/           # Option pricing models
 │   ├── black_scholes/ # Black–Scholes pricing and implied volatility
 │   ├── heston/        # Heston estimation and pricing
 │   └── kou/           # Kou estimation and pricing
 ├── plots/             # Plot functions and generated plot results
 ├── cpp/               # C++ functions and Python bridge
-├── entrypoints/        # Stocks, crypto, and options launch files
+├── entrypoints/       # Stocks, crypto, and options launch files
 ├── Makefile           # Install, build, and run commands
 └── requirements.txt   # Python dependencies
 ```

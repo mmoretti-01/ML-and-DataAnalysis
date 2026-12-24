@@ -3,11 +3,11 @@
 import pandas as pd
 
 from ml.prepare_data import CORRELATION_WINDOW, DATA_FILE, HORIZON, INTERVAL, RELATED_TICKERS, TARGET_TICKER, VOLATILITY_WINDOW, prepare_dataset
-from ml.train_direction import train_direction
-from ml.train_kou import KOU_FEATURES, KOU_TARGETS, predict_kou_parameters, train_kou_parameters
-from ml.train_return import train_return
-from ml.train_volatility import train_volatility
-from ml.walk_forward import evaluate_walk_forward
+from ml.tasks.direction import train_direction
+from ml.tasks.kou import KOU_FEATURES, KOU_TARGETS, predict_kou_parameters, train_kou_parameters
+from ml.tasks.returns import train_return
+from ml.tasks.volatility import train_volatility
+from ml.evaluation.walk_forward import evaluate_walk_forward
 
 
 def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, volatility_window=VOLATILITY_WINDOW, correlation_window=CORRELATION_WINDOW, horizon=HORIZON, interval=INTERVAL, task="direction", model_names=("decision_tree",), tree_max_depth=3, har_windows_days=(1, 7, 30), features=None, data_file=DATA_FILE, test_days=1, validation_folds=1, final_test_days=1, kou_estimation_window=None, kou_estimate_step=None, progress_callback=None, kou_sample_bars=1):

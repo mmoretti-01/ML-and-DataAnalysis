@@ -9,7 +9,7 @@ import streamlit as st
 from data.providers.binance import DATA_FILE as CRYPTO_DATA_FILE
 from data.providers.yahoo import DATA_FILE as STOCK_DATA_FILE
 from ml.train_models import train_models
-from ml.volatility_comparison import compare_volatility_horizons
+from ml.evaluation.volatility_comparison import compare_volatility_horizons
 
 from heston_page import render_heston_forecasts
 from common import kou_controls, ML_FEATURES, MODELS_BY_TASK, render_ml_results, render_volatility_comparison, scaled_progress, slider_with_number

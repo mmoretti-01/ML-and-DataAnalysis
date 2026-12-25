@@ -100,10 +100,10 @@ def render_options_page():
         kou_window_days = 30
         kou_sample_bars = 1
         if pricing_model == "Black–Scholes":
-            features_available = (*ML_FEATURES, *(f"correlation_{ticker.lower()}" for ticker in tickers if ticker != target_ticker))
+            features_available = (*ML_FEATURES, *archive["candle_features"], *(f"correlation_{ticker.lower()}" for ticker in tickers if ticker != target_ticker))
             features = st.sidebar.multiselect("Volatility input features", features_available, default=("simple_return", "rolling_volatility"))
-            volatility_window = st.sidebar.number_input("Volatility feature window (bars)", min_value=2, max_value=500, value=30)
-            correlation_window = st.sidebar.number_input("Correlation feature window (bars)", min_value=2, max_value=500, value=30)
+            volatility_window = st.sidebar.number_input("Shared lookback (bars)", min_value=2, max_value=500, value=30)
+            correlation_window = volatility_window
         else:
             features = ()
             kou_window_days = st.sidebar.number_input("Kou input history (days)", min_value=7, max_value=max(7, min(90, archive["days"] - 2)), value=min(30, max(7, archive["days"] - 2)))

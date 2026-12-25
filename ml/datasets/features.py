@@ -53,13 +53,13 @@ def build_past_features(prices, timestamps, target_ticker, related_tickers, vola
 
     signed = required is None or "past_signed_semivolatility" in required
     if signed or "past_positive_semivolatility" in required:
-        positive = rolling_semivolatility(target_returns, horizon, "positive")
-        frame["past_positive_semivolatility"] = np.r_[np.full(horizon, np.nan), positive]
+        positive = rolling_semivolatility(target_returns, volatility_window, "positive")
+        frame["past_positive_semivolatility"] = np.r_[np.full(volatility_window, np.nan), positive]
     if signed or "past_negative_semivolatility" in required:
-        negative = rolling_semivolatility(target_returns, horizon, "negative")
-        frame["past_negative_semivolatility"] = np.r_[np.full(horizon, np.nan), negative]
+        negative = rolling_semivolatility(target_returns, volatility_window, "negative")
+        frame["past_negative_semivolatility"] = np.r_[np.full(volatility_window, np.nan), negative]
     if signed:
-        frame["past_signed_semivolatility"] = np.r_[np.full(horizon, np.nan), np.where(positive >= negative, positive, -negative)]
+        frame["past_signed_semivolatility"] = np.r_[np.full(volatility_window, np.nan), np.where(positive >= negative, positive, -negative)]
 
     for days in har_windows_days:
         if required is None or f"har_rv_{days}d" in required:

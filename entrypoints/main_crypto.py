@@ -22,11 +22,10 @@ ML_KOU_ESTIMATE_STEP_DAYS = 1
 ML_KOU_HORIZON_DAYS = 1
 ML_KOU_SAMPLE_BARS = 1  # Use 5 for five-minute returns on a one-minute archive.
 # For a standard next-day HAR-RV comparison, use 1h bars and ML_HORIZON=24.
-# Choose from simple_return, rolling_volatility, past_positive_semivolatility, past_negative_semivolatility, past_signed_semivolatility, and selected correlation columns.
+# Additional candle inputs are listed in analysis/candle_features.py.
 ML_FEATURES = ("simple_return", "rolling_volatility")
 ML_HORIZON = 60
-ML_VOLATILITY_WINDOW = 30
-ML_CORRELATION_WINDOW = 30
+ML_FEATURE_WINDOW = 30
 ML_TEST_DAYS = 7
 ML_VALIDATION_FOLDS = 2
 ML_FINAL_TEST_DAYS = 7
@@ -56,7 +55,7 @@ def main():
         interval_minutes = interval_to_minutes(saved_interval)
         bars_per_day = days_to_bars(1, interval_minutes)
         horizon = ML_KOU_HORIZON_DAYS * bars_per_day if ML_TASK == "kou_parameters" else ML_HORIZON
-        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_VOLATILITY_WINDOW, correlation_window=ML_CORRELATION_WINDOW, horizon=horizon, interval=saved_interval, task=ML_TASK, model_names=ML_MODELS, tree_max_depth=ML_TREE_MAX_DEPTH, har_windows_days=ML_HAR_WINDOWS_DAYS, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS, kou_estimation_window=ML_KOU_ESTIMATION_WINDOW_DAYS * bars_per_day, kou_estimate_step=ML_KOU_ESTIMATE_STEP_DAYS * bars_per_day, kou_sample_bars=ML_KOU_SAMPLE_BARS)
+        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_FEATURE_WINDOW, correlation_window=ML_FEATURE_WINDOW, horizon=horizon, interval=saved_interval, task=ML_TASK, model_names=ML_MODELS, tree_max_depth=ML_TREE_MAX_DEPTH, har_windows_days=ML_HAR_WINDOWS_DAYS, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS, kou_estimation_window=ML_KOU_ESTIMATION_WINDOW_DAYS * bars_per_day, kou_estimate_step=ML_KOU_ESTIMATE_STEP_DAYS * bars_per_day, kou_sample_bars=ML_KOU_SAMPLE_BARS)
         return
 
     from plots import compare_stocks, plot_high_low, plot_high_low_range, plot_returns, plot_rolling_correlation, plot_stock, plot_volatility
@@ -72,9 +71,9 @@ def main():
     elif PLOT_TYPE == "plot_high_low_range":
         saved_plot = plot_high_low_range(PLOT_TICKER, saved_interval, data_file=DATA_FILE, compress_gaps=False)
     elif PLOT_TYPE == "plot_volatility":
-        saved_plot = plot_volatility(PLOT_TICKER, ML_VOLATILITY_WINDOW, saved_interval, data_file=DATA_FILE, compress_gaps=False)
+        saved_plot = plot_volatility(PLOT_TICKER, ML_FEATURE_WINDOW, saved_interval, data_file=DATA_FILE, compress_gaps=False)
     elif PLOT_TYPE == "plot_rolling_correlation":
-        saved_plot = plot_rolling_correlation(PLOT_TICKER, PLOT_SECOND_TICKER, ML_CORRELATION_WINDOW, saved_interval, data_file=DATA_FILE, compress_gaps=False)
+        saved_plot = plot_rolling_correlation(PLOT_TICKER, PLOT_SECOND_TICKER, ML_FEATURE_WINDOW, saved_interval, data_file=DATA_FILE, compress_gaps=False)
 
     print(f"Saved high-resolution plot to {saved_plot}")
 

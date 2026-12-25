@@ -14,23 +14,19 @@ def simple_returns(prices):
     return result
 
 
-#Similar shift as above, here using horizin instead of one unit. Comparison determines price up 1 or price down 0.
 def forward_direction(prices, horizon=15):
+    """Return 1 for an increase, 0 otherwise, and NaN for invalid price windows."""
     prices = np.asarray(prices, dtype=float)
     if prices.ndim != 1:
         raise ValueError("prices must be a one-dimensional sequence")
     if not isinstance(horizon, (int, np.integer)) or horizon < 1:
         raise ValueError("horizon must be a positive integer")
 
-    start = prices[:-horizon]
-    future = prices[horizon:]
-    valid = np.array(
-        [
-            np.all(np.isfinite(window)) and np.all(window > 0)
-            for window in (prices[i : i + horizon + 1] for i in range(len(start)))
-        ],
-        dtype=bool,
-    )
-    labels = np.full(len(start), np.nan, dtype=float)
-    labels[valid] = (future[valid] > start[valid]).astype(float)
+    labels = (prices[horizon:] > prices[:-horizon]).astype(float)
+    invalid = ~np.isfinite(prices) | (prices <= 0)
+    if invalid.any():
+        # Count invalid prices in each window, including both endpoints.
+        window = horizon + 1
+        counts = np.r_[0, np.cumsum(invalid)]
+        labels[counts[window:] > counts[:-window]] = np.nan
     return labels

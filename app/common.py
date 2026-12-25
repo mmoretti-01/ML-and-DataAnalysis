@@ -6,6 +6,8 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from analysis.candle_features import OHLCV_FEATURES, TRADE_FEATURES
+
 
 STOCK_TICKERS = (
     "MSFT", "GOOGL", "AMZN", "META", "ORCL", "PLTR", "NVDA", "AMD",
@@ -54,6 +56,7 @@ def read_archive_info(data_file):
         interval = str(saved["interval"].item()) if "interval" in saved.files else ""
         timestamps = saved["timestamps"]
         return {
+            "candle_features": OHLCV_FEATURES + TRADE_FEATURES if "Trades" in saved["information"] else OHLCV_FEATURES,
             "tickers": saved["tickers"].astype(str).tolist(),
             "interval": interval,
             "start": str(timestamps[0]),

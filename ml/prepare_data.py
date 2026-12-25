@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from analysis.candle_features import add_candle_features
 from data.time_utils import interval_to_minutes
 from ml.datasets.features import build_past_features
 from ml.datasets.kou import prepare_kou_dataset
@@ -35,7 +36,8 @@ def load_prices(data_file, target_ticker, related_tickers):
     target_has_price = np.isfinite(prices[target_ticker])
     timestamps = timestamps[target_has_price]
     prices = {ticker: values[target_has_price] for ticker, values in prices.items()}
-    return prices, timestamps
+    candles = pd.DataFrame(data[tickers.index(target_ticker)].T, columns=information)
+    return prices, timestamps, candles.loc[target_has_price].reset_index(drop=True)
 
 
 def prepare_dataset(
@@ -59,7 +61,7 @@ def prepare_dataset(
     elif features is not None:
         related_tickers = tuple(ticker for ticker in related_tickers if f"correlation_{ticker.lower()}" in features)
 
-    prices, timestamps = load_prices(data_file, target_ticker, related_tickers)
+    prices, timestamps, candles = load_prices(data_file, target_ticker, related_tickers)
     interval_minutes = interval_to_minutes(interval)
     bar_duration = pd.Timedelta(minutes=interval_minutes)
 
@@ -72,6 +74,8 @@ def prepare_dataset(
         required.update(f"har_rv_{days}d" for days in har_windows_days)
 
     frame = build_past_features(prices, timestamps, target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval_minutes, har_windows_days, required)
+    if required:
+        add_candle_features(frame, candles, required, volatility_window)
     frame = add_future_target(frame, prices[target_ticker], timestamps, horizon, bar_duration, task)
     if required is None:
         return frame.dropna().reset_index(drop=True)

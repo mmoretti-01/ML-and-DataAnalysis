@@ -68,7 +68,7 @@ Set `PLOT_TYPE` and the ticker or ticker pair. Available plots include price, co
 
 ### ML settings
 
-The entrypoints expose the target ticker, prediction task, model choices, tree depth, feature list, horizon, feature windows, and walk-forward split settings.
+The entrypoints expose the target ticker, prediction task, model choices, tree depth, feature list, horizon, shared feature window, and walk-forward split settings.
 
 - `ML_TASK`: `direction` predicts up or down, `return` predicts the percentage return over the horizon, `volatility` predicts future realized volatility, and `kou_parameters` predicts the rolling estimate at expiry. Kou fits drift and five pricing parameters from log returns. ML uses the five pricing parameters at the forecast date.
 - `ML_MODELS`: select one or more algorithms. Direction supports logistic regression and a decision tree. Return, volatility, and Kou parameter prediction support linear regression and a decision tree through the shared estimator factory in `ml/models.py`.
@@ -76,6 +76,27 @@ The entrypoints expose the target ticker, prediction task, model choices, tree d
 - `ML_TEST_DAYS`, `ML_VALIDATION_FOLDS`, and `ML_FINAL_TEST_DAYS`: configure the validation blocks and final holdout. The model is refit for each block, and training labels that reach into a test period are excluded.
 - `ML_KOU_ESTIMATION_WINDOW_DAYS`, `ML_KOU_ESTIMATE_STEP_DAYS`, and `ML_KOU_HORIZON_DAYS`: in `entrypoints/main_crypto.py`, set the trailing return history for each Kou fit, how often estimates are refreshed, and the number of days ahead to forecast. The horizon must be a multiple of the estimation step. The app exposes the estimation window and forecast horizon and refreshes estimates daily.
 - `ML_KOU_SAMPLE_BARS` sets the number of archive bars per log return. Kou also supports `random_forest` with the selected tree depth.
+
+### Candle features
+
+Choose inputs in **Machine learning → Models and input features** or the Black–Scholes ML forecast. In the entrypoints, use `ML_FEATURE_WINDOW` for the shared lookback and `ML_HORIZON` for the future target. The lookback also controls trailing semivolatility and existing cross-asset correlations. Persistence uses the forecast horizon and HAR-RV keeps its calendar-day windows.
+
+| Input | Meaning |
+|---|---|
+| `relative_volume` | Volume divided by its previous window mean |
+| `parkinson_volatility` | High-low volatility over the window |
+| `garman_klass_volatility` | Volatility using the open, high, low and close |
+| `close_location_value` | Close within the range from −1 to +1, with 0 for a flat candle |
+| `relative_trade_count` | Trade count divided by its previous window mean |
+| `average_trade_size` | Quote volume per trade in USDT |
+| `relative_average_trade_size` | Average trade size divided by its previous window mean |
+| `trade_imbalance` | Buyer-initiated minus seller-initiated base volume divided by total volume |
+| `absolute_trade_imbalance` | Magnitude of the current imbalance |
+| `rolling_trade_imbalance` | Net initiated volume divided by total volume over the window |
+| `vwap_deviation` | Log of close divided by the current candle's volume-weighted average price |
+| `amihud_illiquidity` | Window mean of absolute simple return per million USDT traded |
+
+The first four inputs use ordinary OHLCV candles. The remaining eight require the expanded Binance archive. Updating a five-field crypto archive rebuilds it with quote volume, trade count and both taker-buy volumes. Relative inputs exclude the current candle from their reference mean. Other trailing windows include it. Both range volatility estimates are per candle. Undefined ratios are excluded when selected.
 
 The ML pipeline filters rows using the selected features, the target and the inputs needed by active benchmarks. An unused correlation no longer requires downloading the related asset. A selected HAR-RV benchmark still needs its full history even when the ML model omits HAR inputs.
 

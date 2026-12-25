@@ -42,7 +42,7 @@ def render_ml_page(market, tickers, archive_info=None):
         if har_windows_days and task == "volatility":
             st.caption("For a standard next-day HAR-RV forecast, choose 1-hour bars and a 24-bar horizon.")
         har_input_features = tuple(f"har_rv_{days}d" for days in har_windows_days) if task in {"volatility", "volatility_comparison"} and market == "Crypto" else ()
-        available_features = (*ML_FEATURES, *har_input_features, *(f"correlation_{ticker.lower()}" for ticker in tickers if ticker != target_ticker))
+        available_features = (*ML_FEATURES, *archive_info["candle_features"], *har_input_features, *(f"correlation_{ticker.lower()}" for ticker in tickers if ticker != target_ticker))
         default_features = ("simple_return", "rolling_volatility", *har_input_features)
         if task == "kou_parameters":
             selected_features = ()
@@ -85,9 +85,12 @@ def render_ml_page(market, tickers, archive_info=None):
         minimum_train_days += max(har_windows_days, default=1) if har_windows_days else 0
         if market == "Stocks":
             st.caption(f"Walk-forward setup needs about {minimum_train_days + 2 * default_block_days + 14} history days for its current defaults.")
-    with st.sidebar.expander("Feature windows", expanded=False):
-        volatility_window = slider_with_number("Volatility window (bars)", min_value=2, max_value=500, value=30, key="volatility_window")
-        correlation_window = slider_with_number("Correlation window (bars)", min_value=2, max_value=500, value=30, key="correlation_window")
+    volatility_window = 30
+    if task != "kou_parameters":
+        with st.sidebar.expander("Feature window", expanded=True):
+            volatility_window = slider_with_number("Shared lookback (bars)", min_value=2, max_value=500, value=30, key="volatility_window")
+            st.caption("Rolling features use completed candles. Relative features compare the latest candle with the previous window.")
+    correlation_window = volatility_window
     with st.sidebar.expander("Walk-forward evaluation", expanded=True):
         maximum_test_days = max(minimum_block_days, min(90, days - minimum_train_days - minimum_block_days))
         test_days = slider_with_number("Test period (days)", min_value=minimum_block_days, max_value=maximum_test_days, value=min(default_block_days, maximum_test_days), key="validation_test_days")

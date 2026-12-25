@@ -9,12 +9,13 @@ import pandas as pd
 import requests
 
 from data.time_utils import days_to_bars, interval_to_minutes
-from data.providers.yahoo import INFORMATION
+from data.providers.yahoo import INFORMATION as OHLCV
 from data.archive.merge import merge_archive_data
 
 
 DATA_FILE = Path(__file__).resolve().parents[1] / "local" / "crypto_data.npz"
 KLINES_URL = "https://data-api.binance.vision/api/v3/klines"
+INFORMATION = (*OHLCV, "Quote volume", "Trades", "Taker buy base", "Taker buy quote")
 
 
 def export_crypto_price_array(tickers=("BTCUSDT", "ETHUSDT", "BNBUSDT"), days=730, interval="1h", output=DATA_FILE, progress_callback=None):
@@ -82,7 +83,7 @@ def update_crypto_price_array(tickers=("BTCUSDT", "ETHUSDT", "BNBUSDT"), days=73
         old_timestamps = saved["timestamps"].astype(str).tolist()
         old_interval = str(saved["interval"].item()) if "interval" in saved.files else ""
 
-    if old_tickers != list(tickers) or old_interval != interval:
+    if old_tickers != list(tickers) or old_interval != interval or old_information != list(INFORMATION):
         print("Crypto archive settings changed; downloading the configured history again.")
         return export_crypto_price_array(tickers, days, interval, output, progress_callback)
 

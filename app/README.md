@@ -21,3 +21,9 @@ Black–Scholes implied volatility from Black–Scholes, Kou and Heston model va
 Choose **Machine learning → Crypto → Heston** to compare historical
 variance forecasts and inspect daily estimates. Choose **Options → Heston**
 to price from a historical estimate, ML forecast or manual inputs.
+
+Choose **Strategies** for manual expiration analysis without an archive.
+Start with a covered call, protective put, long straddle or an empty custom
+portfolio. Edit the table to change positions, add a row at the bottom or
+select rows to delete. Changing strategy replaces the table. Use **Reset
+example** to rebuild a preset at the current spot. All premiums are examples.

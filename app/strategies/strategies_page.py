@@ -6,6 +6,7 @@ from math import inf
 import streamlit as st
 
 from .portfolio_editor import edit_portfolio
+from .visualisation import plot_portfolio
 
 
 def break_even_label(low, high):
@@ -50,3 +51,4 @@ def render_strategies_page():
     levels = [break_even_label(low, high) for low, high in portfolio.break_even_ranges()]
     st.markdown("**Break-even prices**  " + (" · ".join(levels) or "None"))
     st.caption("A negative entry cost means you receive a credit. All amounts exclude fees and financing.")
+    plot_portfolio(portfolio, spot)

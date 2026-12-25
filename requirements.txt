@@ -1,5 +1,6 @@
 matplotlib
 numpy
+plotly
 pandas
 requests
 scikit-learn

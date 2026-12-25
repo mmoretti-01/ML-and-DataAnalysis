@@ -27,3 +27,7 @@ Start with a covered call, protective put, long straddle or an empty custom
 portfolio. Edit the table to change positions, add a row at the bottom or
 select rows to delete. Changing strategy replaces the table. Use **Reset
 example** to rebuild a preset at the current spot. All premiums are examples.
+
+The expiration chart updates with the table. Hover to inspect values or
+toggle individual legs, payoff, strikes and break-even prices. Clear
+**Automatic range** in the sidebar to choose your own price limits.

@@ -1,6 +1,7 @@
 from data.market_data import MarketData
 from data.providers.yahoo import DATA_FILE
 from ml.train_models import train_models
+from ml.settings import ForecastSettings, ModelSettings, ValidationSettings
 from plots import compare_stocks, plot_features, plot_high_low, plot_high_low_range, plot_returns, plot_rolling_correlation, plot_stock, plot_volatility
 
 
@@ -49,7 +50,10 @@ def main():
         raise SystemExit("Saved stock data does not contain the configured tickers or interval metadata; update it from the Archive page first.")
 
     if MODE == "ml":
-        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_FEATURE_WINDOW, correlation_window=ML_FEATURE_WINDOW, horizon=ML_HORIZON, interval=interval, task=ML_TASK, model_names=ML_MODELS, tree_max_depth=ML_TREE_MAX_DEPTH, har_windows_days=ML_HAR_WINDOWS_DAYS, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS)
+        forecast = ForecastSettings(ML_TARGET_TICKER, ML_TASK, ML_HORIZON, ML_FEATURE_WINDOW, ML_FEATURES, ML_HAR_WINDOWS_DAYS)
+        validation = ValidationSettings(ML_TEST_DAYS, ML_VALIDATION_FOLDS, ML_FINAL_TEST_DAYS)
+        models = ModelSettings(ML_MODELS, ML_TREE_MAX_DEPTH)
+        train_models(market, forecast, validation, models)
         return
 
     if PLOT_TYPE == "plot_stock":

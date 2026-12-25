@@ -2,8 +2,10 @@
 
 import pandas as pd
 
-from data.time_utils import bars_to_days, days_to_bars, interval_to_minutes
-from ml.prepare_data import CORRELATION_WINDOW, DATA_FILE, HORIZON, INTERVAL, RELATED_TICKERS, TARGET_TICKER, VOLATILITY_WINDOW, prepare_dataset
+from data.market_data import MarketData
+from data.time_utils import bars_to_days, interval_to_minutes
+from ml.prepare_data import prepare_dataset
+from ml.settings import ForecastSettings, ModelSettings, ValidationSettings
 from ml.tasks.direction import train_direction
 from ml.tasks.kou import KOU_FEATURES, KOU_TARGETS, predict_kou_parameters, train_kou_parameters
 from ml.tasks.returns import train_return
@@ -11,21 +13,23 @@ from ml.tasks.volatility import train_volatility
 from ml.evaluation.walk_forward import evaluate_walk_forward
 
 
-def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, volatility_window=VOLATILITY_WINDOW, correlation_window=CORRELATION_WINDOW, horizon=HORIZON, interval=INTERVAL, task="direction", model_names=("decision_tree",), tree_max_depth=3, har_windows_days=(1, 7, 30), features=None, data_file=DATA_FILE, test_days=1, validation_folds=1, final_test_days=1, kou_estimation_window=None, kou_estimate_step=None, progress_callback=None, kou_sample_bars=1):
+def train_models(market: MarketData, forecast: ForecastSettings, validation=ValidationSettings(), models=ModelSettings(), progress_callback=None):
     if progress_callback:
         progress_callback(0.0, "Preparing the ML dataset")
-    if task == "kou_parameters":
-        features = list(KOU_FEATURES)
-    elif features is None:
-        features = ["simple_return", "rolling_volatility", *[f"correlation_{ticker.lower()}" for ticker in related_tickers], "past_signed_semivolatility"]
-    features = list(features)
+    target_ticker = forecast.ticker
+    task = forecast.task
+    horizon = forecast.horizon
+    interval = market.interval
     interval_minutes = interval_to_minutes(interval)
-    bars_per_day = days_to_bars(1, interval_minutes)
-    kou_estimation_window = kou_estimation_window or 30 * bars_per_day
-    kou_estimate_step = kou_estimate_step or bars_per_day
+    features = list(KOU_FEATURES if task == "kou_parameters" else forecast.features)
+    har_windows_days = forecast.har_windows_days if task == "volatility" else ()
+    har_features = [f"har_rv_{days}d" for days in har_windows_days]
+    model_names = models.names
+    tree_max_depth = models.tree_max_depth
+    kou_estimation_window = forecast.kou_window_days * market.bars_per_day if task == "kou_parameters" else None
+    kou_estimate_step = forecast.kou_step_days * market.bars_per_day if task == "kou_parameters" else None
     target = {"direction": "future_direction", "return": "future_return", "volatility": "future_volatility", "kou_parameters": list(KOU_TARGETS)}[task]
-    har_features = [f"har_rv_{days}d" for days in har_windows_days] if task == "volatility" and har_windows_days else []
-    dataset = prepare_dataset(target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval, task, data_file, har_windows_days=har_windows_days if har_features else (), kou_estimation_window=kou_estimation_window, kou_estimate_step=kou_estimate_step, include_latest_kou=task == "kou_parameters", kou_sample_bars=kou_sample_bars, features=features)
+    dataset = prepare_dataset(market, forecast, include_latest_kou=task == "kou_parameters")
     if task == "kou_parameters":
         latest = dataset.tail(1)[["timestamp", "spot_price", *features]]
         print(f"Kou boundary hits over {dataset.attrs['window_count']} windows: {dataset.attrs['boundary_counts']}")
@@ -36,7 +40,7 @@ def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, v
     if har_features:
         print(f"HAR-RV windows: {', '.join(har_features)}")
     print(f"Interval: {interval}; prediction horizon: {horizon} bar(s)")
-    print(f"Feature windows: volatility={volatility_window}, correlation={correlation_window} returns")
+    print(f"Feature window: {forecast.window} returns")
     if task == "kou_parameters":
         print(f"Kou estimation window: {kou_estimation_window} bars; new estimates every {kou_estimate_step} bars")
     if progress_callback:
@@ -54,8 +58,7 @@ def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, v
         if progress_callback:
             progress_callback(0.1 + 0.9 * fraction, message)
 
-    results = evaluate_walk_forward(dataset, train_task, features, target, horizon, interval, test_days, validation_folds, final_test_days, progress_callback=report_evaluation_progress)
-    results["final_test"]["requested_days"] = final_test_days
+    results = evaluate_walk_forward(dataset, train_task, features, target, horizon, interval, validation, progress_callback=report_evaluation_progress)
     results["final_test"]["horizon_days"] = bars_to_days(horizon, interval_minutes)
     if task == "volatility":
         final_test = results["final_test"]
@@ -88,9 +91,5 @@ def train_models(target_ticker=TARGET_TICKER, related_tickers=RELATED_TICKERS, v
         results["latest_forecast"]["predicted_parameters"]["persistence"] = dict(zip(KOU_TARGETS, latest[list(KOU_FEATURES)].iloc[0]))
         results["kou_boundary_counts"] = dataset.attrs["boundary_counts"]
         results["kou_window_count"] = dataset.attrs["window_count"]
-    results.update({"target_ticker": target_ticker, "task": task, "horizon": horizon, "interval": interval, "features": features, "model_names": model_names, "tree_max_depth": tree_max_depth, "har_windows_days": har_windows_days if har_features else (), "kou_estimation_window": kou_estimation_window if task == "kou_parameters" else None, "kou_estimate_step": kou_estimate_step if task == "kou_parameters" else None})
+    results.update({"target_ticker": target_ticker, "task": task, "horizon": horizon, "interval": interval, "features": features, "model_names": model_names, "tree_max_depth": tree_max_depth, "har_windows_days": har_windows_days, "kou_estimation_window": kou_estimation_window, "kou_estimate_step": kou_estimate_step})
     return results
-
-
-if __name__ == "__main__":
-    train_models()

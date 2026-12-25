@@ -1,7 +1,5 @@
 """Load saved prices and coordinate ML dataset preparation."""
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 
@@ -11,19 +9,10 @@ from data.time_utils import interval_to_minutes
 from ml.datasets.features import build_past_features
 from ml.datasets.kou import prepare_kou_dataset
 from ml.datasets.targets import add_future_target
+from ml.settings import ForecastSettings
 
 
-DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "local" / "stock_data.npz"
-TARGET_TICKER = "AMD"
-RELATED_TICKERS = ("AVGO", "TSM", "ASML")
-VOLATILITY_WINDOW = 30
-CORRELATION_WINDOW = 30
-HORIZON = 15
-INTERVAL = "1m"
-
-
-def load_prices(data_file, target_ticker, related_tickers):
-    market = MarketData(data_file)
+def load_prices(market, target_ticker, related_tickers):
     candles = market.candles(target_ticker)
     valid = np.isfinite(candles["Close"].to_numpy())
     prices = {ticker: market.close(ticker).to_numpy()[valid] for ticker in (target_ticker, *related_tickers)}
@@ -31,12 +20,12 @@ def load_prices(data_file, target_ticker, related_tickers):
 
 
 def feature_history(ticker, features, window, interval, data_file, dates):
-    prices, timestamps, candles = load_prices(data_file, ticker, ())
+    prices, timestamps, candles = load_prices(MarketData(data_file), ticker, ())
     if len(timestamps) <= window:
         raise ValueError("Choose a lookback shorter than the available history.")
 
     required = set(features)
-    frame = build_past_features(prices, timestamps, ticker, (), window, window, 1, interval_to_minutes(interval), (), required)
+    frame = build_past_features(prices, timestamps, ticker, (), window, 1, interval_to_minutes(interval), (), required)
     add_candle_features(frame, candles, required, window)
 
     # Slice after calculating the features so earlier candles warm up the window.
@@ -49,54 +38,31 @@ def feature_history(ticker, features, window, interval, data_file, dates):
     return frame
 
 
-def prepare_dataset(
-    target_ticker=TARGET_TICKER,
-    related_tickers=RELATED_TICKERS,
-    volatility_window=VOLATILITY_WINDOW,
-    correlation_window=CORRELATION_WINDOW,
-    horizon=HORIZON,
-    interval=INTERVAL,
-    task="direction",
-    data_file=DATA_FILE,
-    har_windows_days=(),
-    kou_estimation_window=0,
-    kou_estimate_step=1,
-    include_latest_kou=False,
-    kou_sample_bars=1,
-    features=None,
-):
-    if task == "kou_parameters":
-        related_tickers = ()
-    elif features is not None:
-        related_tickers = tuple(ticker for ticker in related_tickers if f"correlation_{ticker.lower()}" in features)
-
-    prices, timestamps, candles = load_prices(data_file, target_ticker, related_tickers)
-    interval_minutes = interval_to_minutes(interval)
+def prepare_dataset(market: MarketData, forecast: ForecastSettings, include_latest_kou=False):
+    ticker = forecast.ticker
+    task = forecast.task
+    horizon = forecast.horizon
+    required = set(forecast.features)
+    related = tuple(name for name in market.tickers if name != ticker and f"correlation_{name.lower()}" in required)
+    prices, timestamps, candles = load_prices(market, ticker, related)
+    interval_minutes = interval_to_minutes(market.interval)
     bar_duration = pd.Timedelta(minutes=interval_minutes)
 
     if task == "kou_parameters":
-        return prepare_kou_dataset(prices, timestamps, target_ticker, interval_minutes, bar_duration, horizon, kou_estimation_window, kou_estimate_step, include_latest_kou, kou_sample_bars)
+        window = forecast.kou_window_days * market.bars_per_day
+        step = forecast.kou_step_days * market.bars_per_day
+        return prepare_kou_dataset(prices, timestamps, ticker, interval_minutes, bar_duration, horizon, window, step, include_latest_kou, forecast.kou_sample_bars)
 
-    required = None if features is None else set(features)
-    if task == "volatility" and required is not None:
+    har_windows_days = forecast.har_windows_days if task == "volatility" else ()
+    if task == "volatility":
         required.update(["simple_return", "past_realized_volatility", "ewma_variance"])
         required.update(f"har_rv_{days}d" for days in har_windows_days)
 
-    frame = build_past_features(prices, timestamps, target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval_minutes, har_windows_days, required)
-    if required:
-        add_candle_features(frame, candles, required, volatility_window)
-    frame = add_future_target(frame, prices[target_ticker], timestamps, horizon, bar_duration, task)
-    if required is None:
-        return frame.dropna().reset_index(drop=True)
-
+    frame = build_past_features(prices, timestamps, ticker, related, forecast.window, horizon, interval_minutes, har_windows_days, required)
+    add_candle_features(frame, candles, required, forecast.window)
+    frame = add_future_target(frame, prices[ticker], timestamps, horizon, bar_duration, task)
     required.add(f"future_{task}")
     unknown = required.difference(frame.columns)
     if unknown:
         raise ValueError(f"Unavailable features: {sorted(unknown)}")
     return frame.dropna(subset=sorted(required)).reset_index(drop=True)
-
-
-if __name__ == "__main__":
-    dataset = prepare_dataset()
-    print(f"Usable rows: {len(dataset)}")
-    print(dataset.head(10).to_string(index=False))

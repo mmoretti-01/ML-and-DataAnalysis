@@ -6,8 +6,10 @@ from io import StringIO
 
 import streamlit as st
 
+from data.market_data import MarketData
 from data.time_utils import days_to_bars, interval_to_minutes
 from data.providers.binance import DATA_FILE
+from ml.settings import ForecastSettings, ModelSettings, ValidationSettings
 from ml.train_models import train_models
 from options.black_scholes import call_price, implied_volatility, put_price
 from options.kou.estimation import KouParameters
@@ -16,32 +18,11 @@ from heston_page import render_heston_options
 from common import kou_controls, show_kou_boundaries, ML_FEATURES, MODELS_BY_TASK, read_archive_info, slider_with_number
 
 
-def run_ml_forecast(pricing_model, target_ticker, interval, horizon_days, model_names, features, tree_max_depth, volatility_window, correlation_window, kou_window_days, test_days, validation_folds, final_test_days, forecast_config):
-    interval_minutes = interval_to_minutes(interval)
-    horizon = days_to_bars(horizon_days, interval_minutes)
-    task = "volatility" if pricing_model == "Black–Scholes" else "kou_parameters"
+def run_ml_forecast(settings, validation, models, forecast_config):
+    task = settings.task
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-        results = train_models(
-            target_ticker=target_ticker,
-            related_tickers=tuple(ticker.removeprefix("correlation_").upper() for ticker in features if ticker.startswith("correlation_")),
-            volatility_window=volatility_window,
-            correlation_window=correlation_window,
-            horizon=horizon,
-            interval=interval,
-            task=task,
-            model_names=model_names,
-            tree_max_depth=tree_max_depth,
-            har_windows_days=(),
-            features=features,
-            data_file=DATA_FILE,
-            test_days=test_days,
-            validation_folds=validation_folds,
-            final_test_days=final_test_days,
-            kou_estimation_window=days_to_bars(kou_window_days, interval_minutes) if task == "kou_parameters" else None,
-            kou_estimate_step=days_to_bars(1, interval_minutes) if task == "kou_parameters" else None,
-            kou_sample_bars=forecast_config["kou_sample_bars"],
-        )
-    forecast = {"target_ticker": target_ticker, "horizon_days": results["final_test"]["horizon_days"], "config": forecast_config, **results["final_test"]["last_forecast"]}
+        results = train_models(MarketData(DATA_FILE), settings, validation, models)
+    forecast = {"target_ticker": settings.ticker, "horizon_days": results["final_test"]["horizon_days"], "config": forecast_config, **results["final_test"]["last_forecast"]}
     if task == "kou_parameters":
         forecast["latest"] = results["latest_forecast"]
         forecast["boundary_counts"] = results["kou_boundary_counts"]
@@ -96,14 +77,12 @@ def render_options_page():
         model_names = tuple(model_options[label] for label in model_labels)
         tree_max_depth = st.sidebar.number_input("Tree max depth", min_value=1, max_value=10, value=3) if "decision_tree" in model_names or "random_forest" in model_names else 3
         volatility_window = 30
-        correlation_window = 30
         kou_window_days = 30
         kou_sample_bars = 1
         if pricing_model == "Black–Scholes":
             features_available = (*ML_FEATURES, *archive["candle_features"], *(f"correlation_{ticker.lower()}" for ticker in tickers if ticker != target_ticker))
             features = st.sidebar.multiselect("Volatility input features", features_available, default=("simple_return", "rolling_volatility"))
             volatility_window = st.sidebar.number_input("Shared lookback (bars)", min_value=2, max_value=500, value=30)
-            correlation_window = volatility_window
         else:
             features = ()
             kou_window_days = st.sidebar.number_input("Kou input history (days)", min_value=7, max_value=max(7, min(90, archive["days"] - 2)), value=min(30, max(7, archive["days"] - 2)))
@@ -123,11 +102,15 @@ def render_options_page():
         st.sidebar.caption(f"Each validation fold tests {test_days} days; the final holdout tests {final_test_days} days. Training expands before each test period.")
         if not has_enough_history:
             st.sidebar.warning("This archive is too short for the selected estimation window and horizon. Shorten them or fetch more history.")
-        forecast_config = {"pricing_model": pricing_model, "target_ticker": target_ticker, "interval": interval, "horizon_days": horizon_days, "models": model_names, "features": tuple(features), "tree_depth": tree_max_depth, "volatility_window": volatility_window, "correlation_window": correlation_window, "kou_window_days": kou_window_days, "kou_sample_bars": kou_sample_bars, "test_days": test_days, "validation_folds": validation_folds, "final_test_days": final_test_days, "archive_end": archive["end"], "archive_rows": archive["rows"]}
+        horizon = days_to_bars(horizon_days, interval_minutes)
+        settings = ForecastSettings(target_ticker, task, horizon, volatility_window, tuple(features), har_windows_days=(), kou_window_days=kou_window_days, kou_sample_bars=kou_sample_bars)
+        validation = ValidationSettings(test_days, validation_folds, final_test_days)
+        models = ModelSettings(model_names, tree_max_depth)
+        forecast_config = (settings, validation, models, interval, archive["end"], archive["rows"])
         if st.sidebar.button("Run forecast", type="primary", disabled=not model_names or (pricing_model == "Black–Scholes" and not features) or not has_enough_history):
             try:
                 with st.spinner("Fitting and evaluating the ML forecast…"):
-                    forecast = run_ml_forecast(pricing_model, target_ticker, interval, horizon_days, model_names, features, tree_max_depth, volatility_window, correlation_window, kou_window_days, test_days, validation_folds, final_test_days, forecast_config)
+                    forecast = run_ml_forecast(settings, validation, models, forecast_config)
             except Exception as error:
                 st.sidebar.error(f"The ML forecast could not be completed: {error}")
                 return

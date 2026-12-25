@@ -26,7 +26,7 @@ def past_har_variance(returns, days, bars_per_day):
     return values / days
 
 
-def build_past_features(prices, timestamps, target_ticker, related_tickers, volatility_window, correlation_window, horizon, interval_minutes, har_windows_days, required=None):
+def build_past_features(prices, timestamps, target_ticker, related_tickers, window, horizon, interval_minutes, har_windows_days, required=None):
     target_returns = simple_returns(prices[target_ticker])
     log_returns = np.r_[0.0, np.log1p(target_returns)]
     bars_per_day = days_to_bars(1, interval_minutes)
@@ -42,24 +42,24 @@ def build_past_features(prices, timestamps, target_ticker, related_tickers, vola
         frame["ewma_variance"] = variance
 
     if required is None or "rolling_volatility" in required:
-        frame["rolling_volatility"] = np.r_[np.full(volatility_window, np.nan), rolling_volatility(target_returns, volatility_window)]
+        frame["rolling_volatility"] = np.r_[np.full(window, np.nan), rolling_volatility(target_returns, window)]
 
     for ticker in related_tickers:
         related_returns = simple_returns(prices[ticker])
-        frame[f"correlation_{ticker.lower()}"] = np.r_[np.full(correlation_window, np.nan), rolling_correlation(target_returns, related_returns, correlation_window)]
+        frame[f"correlation_{ticker.lower()}"] = np.r_[np.full(window, np.nan), rolling_correlation(target_returns, related_returns, window)]
 
     if required is None or "past_realized_volatility" in required:
         frame["past_realized_volatility"] = past_realized_volatility(log_returns[1:], horizon)
 
     signed = required is None or "past_signed_semivolatility" in required
     if signed or "past_positive_semivolatility" in required:
-        positive = rolling_semivolatility(target_returns, volatility_window, "positive")
-        frame["past_positive_semivolatility"] = np.r_[np.full(volatility_window, np.nan), positive]
+        positive = rolling_semivolatility(target_returns, window, "positive")
+        frame["past_positive_semivolatility"] = np.r_[np.full(window, np.nan), positive]
     if signed or "past_negative_semivolatility" in required:
-        negative = rolling_semivolatility(target_returns, volatility_window, "negative")
-        frame["past_negative_semivolatility"] = np.r_[np.full(volatility_window, np.nan), negative]
+        negative = rolling_semivolatility(target_returns, window, "negative")
+        frame["past_negative_semivolatility"] = np.r_[np.full(window, np.nan), negative]
     if signed:
-        frame["past_signed_semivolatility"] = np.r_[np.full(volatility_window, np.nan), np.where(positive >= negative, positive, -negative)]
+        frame["past_signed_semivolatility"] = np.r_[np.full(window, np.nan), np.where(positive >= negative, positive, -negative)]
 
     for days in har_windows_days:
         if required is None or f"har_rv_{days}d" in required:

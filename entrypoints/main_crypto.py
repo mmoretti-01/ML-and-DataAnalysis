@@ -1,6 +1,7 @@
 from data.market_data import MarketData
 from data.providers.binance import DATA_FILE
 
+from ml.settings import ForecastSettings, ModelSettings, ValidationSettings
 
 AVAILABLE_CRYPTO_TICKERS = ("BTCUSDT", "ETHUSDT", "BNBUSDT", "TRXUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "LTCUSDT", "BCHUSDT", "DOTUSDT")
 
@@ -53,9 +54,11 @@ def main():
     if MODE == "ml":
         from ml.train_models import train_models
 
-        bars_per_day = market.bars_per_day
-        horizon = ML_KOU_HORIZON_DAYS * bars_per_day if ML_TASK == "kou_parameters" else ML_HORIZON
-        train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_FEATURE_WINDOW, correlation_window=ML_FEATURE_WINDOW, horizon=horizon, interval=saved_interval, task=ML_TASK, model_names=ML_MODELS, tree_max_depth=ML_TREE_MAX_DEPTH, har_windows_days=ML_HAR_WINDOWS_DAYS, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS, kou_estimation_window=ML_KOU_ESTIMATION_WINDOW_DAYS * bars_per_day, kou_estimate_step=ML_KOU_ESTIMATE_STEP_DAYS * bars_per_day, kou_sample_bars=ML_KOU_SAMPLE_BARS)
+        horizon = ML_KOU_HORIZON_DAYS * market.bars_per_day if ML_TASK == "kou_parameters" else ML_HORIZON
+        forecast = ForecastSettings(ML_TARGET_TICKER, ML_TASK, horizon, ML_FEATURE_WINDOW, ML_FEATURES, ML_HAR_WINDOWS_DAYS, kou_window_days=ML_KOU_ESTIMATION_WINDOW_DAYS, kou_step_days=ML_KOU_ESTIMATE_STEP_DAYS, kou_sample_bars=ML_KOU_SAMPLE_BARS)
+        validation = ValidationSettings(ML_TEST_DAYS, ML_VALIDATION_FOLDS, ML_FINAL_TEST_DAYS)
+        models = ModelSettings(ML_MODELS, ML_TREE_MAX_DEPTH)
+        train_models(market, forecast, validation, models)
         return
 
     from plots import compare_stocks, plot_features, plot_high_low, plot_high_low_range, plot_returns, plot_rolling_correlation, plot_stock, plot_volatility

@@ -93,6 +93,23 @@ The entrypoints expose the target ticker, prediction task, model choices, tree d
 - `ML_KOU_ESTIMATION_WINDOW_DAYS`, `ML_KOU_ESTIMATE_STEP_DAYS`, and `ML_KOU_HORIZON_DAYS`: in `entrypoints/main_crypto.py`, set the trailing return history for each Kou fit, how often estimates are refreshed, and the number of days ahead to forecast. The horizon must be a multiple of the estimation step. The app exposes the estimation window and forecast horizon and refreshes estimates daily.
 - `ML_KOU_SAMPLE_BARS` sets the number of archive bars per log return. Kou also supports `random_forest` with the selected tree depth.
 
+The app and scripts use the same three settings classes. For example, on a one-minute BTC archive this forecasts volatility over the next hour using a 30-minute feature window.
+
+```python
+from data.market_data import MarketData
+from data.providers.binance import DATA_FILE
+from ml.settings import ForecastSettings, ModelSettings, ValidationSettings
+from ml.train_models import train_models
+
+market = MarketData(DATA_FILE)
+forecast = ForecastSettings("BTCUSDT", "volatility", horizon=60, window=30)
+validation = ValidationSettings(test_days=7, validation_folds=2, final_test_days=7)
+models = ModelSettings(("decision_tree",), tree_max_depth=3)
+results = train_models(market, forecast, validation, models)
+```
+
+The horizon and shared feature window count bars. Validation periods, HAR windows and Kou estimation windows count calendar days. To inspect the training data separately, call `prepare_dataset(market, forecast)` from `ml.prepare_data`.
+
 ### Candle features
 
 Choose inputs in **Machine learning → Models and input features** or the Black–Scholes ML forecast. In the entrypoints, use `ML_FEATURE_WINDOW` for the shared lookback and `ML_HORIZON` for the future target. The lookback also controls trailing semivolatility and existing cross-asset correlations. Persistence uses the forecast horizon and HAR-RV keeps its calendar-day windows.
@@ -155,6 +172,7 @@ Quant/
 │   ├── benchmarks/    # Baseline forecasts
 │   ├── evaluation/    # Walk-forward and horizon comparisons
 │   ├── models.py      # Shared estimator creation and fitting
+│   ├── settings.py      # Forecast, validation and model settings
 │   ├── prepare_data.py  # Public dataset preparation function
 │   └── train_models.py  # Main ML workflow coordinator
 ├── options/           # Option pricing models

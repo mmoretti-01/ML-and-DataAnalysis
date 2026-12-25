@@ -5,10 +5,11 @@ import pandas as pd
 from data.time_utils import interval_to_minutes
 
 
-def evaluate_walk_forward(dataset, train_task, features, target, horizon, interval, test_days, validation_folds, final_test_days, progress_callback=None):
+def evaluate_walk_forward(dataset, train_task, features, target, horizon, interval, validation, progress_callback=None):
+    validation_folds = validation.validation_folds
     horizon_duration = pd.Timedelta(minutes=horizon * interval_to_minutes(interval))
-    test_duration = pd.Timedelta(days=test_days)
-    final_duration = pd.Timedelta(days=final_test_days)
+    test_duration = pd.Timedelta(days=validation.test_days)
+    final_duration = pd.Timedelta(days=validation.final_test_days)
     final_end = dataset["timestamp"].iloc[-1] + horizon_duration
     final_start = final_end - final_duration
     validation_start = final_start - validation_folds * test_duration
@@ -54,7 +55,7 @@ def evaluate_walk_forward(dataset, train_task, features, target, horizon, interv
         "final_test": {
             "test_start": test["timestamp"].min(),
             "test_end": test["timestamp"].max(),
-            "requested_days": final_test_days,
+            "requested_days": validation.final_test_days,
             "training_rows": len(train),
             "test_rows": len(test),
             "scores": final_scores,

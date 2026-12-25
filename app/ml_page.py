@@ -6,9 +6,11 @@ import math
 
 import streamlit as st
 
+from data.market_data import MarketData
 from data.time_utils import bars_to_days, days_to_bars, interval_to_minutes
 from data.providers.binance import DATA_FILE as CRYPTO_DATA_FILE
 from data.providers.yahoo import DATA_FILE as STOCK_DATA_FILE
+from ml.settings import ForecastSettings, ModelSettings, ValidationSettings
 from ml.train_models import train_models
 from ml.evaluation.volatility_comparison import compare_volatility_horizons
 
@@ -62,13 +64,13 @@ def render_ml_page(market, tickers, archive_info=None):
     with st.sidebar.expander("Data range", expanded=True):
         days = archive_info["days"]
         st.caption(f"Using saved archive: {archive_info['start'][:10]} to {archive_info['end'][:10]} · {len(tickers)} ticker(s) · change it on the Archive page.")
+        kou_window_days = 30
         kou_sample_bars = 1
         if task == "kou_parameters":
             maximum_kou_window_days = max(7, min(90, days - 2))
             kou_window_days = slider_with_number("Kou input history (days)", min_value=7, max_value=maximum_kou_window_days, value=min(30, maximum_kou_window_days), key="kou_estimation_window_days")
             horizon_days = slider_with_number("Parameter forecast horizon (days)", min_value=1, max_value=max(1, min(30, days // 3)), value=1, key="kou_horizon_days")
             horizon = horizon_days * bars_per_day
-            kou_step_days = 1
             kou_sample_bars = kou_controls(interval_minutes, kou_window_days, horizon_days)
         else:
             if task == "volatility_comparison":
@@ -90,7 +92,6 @@ def render_ml_page(market, tickers, archive_info=None):
         with st.sidebar.expander("Feature window", expanded=True):
             volatility_window = slider_with_number("Shared lookback (bars)", min_value=2, max_value=500, value=30, key="volatility_window")
             st.caption("Rolling features use completed candles. Relative features compare the latest candle with the previous window.")
-    correlation_window = volatility_window
     with st.sidebar.expander("Walk-forward evaluation", expanded=True):
         maximum_test_days = max(minimum_block_days, min(90, days - minimum_train_days - minimum_block_days))
         test_days = slider_with_number("Test period (days)", min_value=minimum_block_days, max_value=maximum_test_days, value=min(default_block_days, maximum_test_days), key="validation_test_days")
@@ -102,13 +103,12 @@ def render_ml_page(market, tickers, archive_info=None):
         if not has_enough_history:
             st.warning(f"Choose shorter test periods or fetch more data; this setup needs at least {minimum_train_days} training days plus one validation and one final test period.")
 
-    comparison_signature = (target_ticker, interval, tuple(horizons.items()), model_names, tree_max_depth, tuple(selected_features), volatility_window, correlation_window, test_days, validation_folds, final_test_days) if task == "volatility_comparison" else None
+    forecast = ForecastSettings(target_ticker, model_task, horizon, volatility_window, tuple(selected_features), tuple(har_windows_days), kou_window_days=kou_window_days, kou_sample_bars=kou_sample_bars)
+    validation = ValidationSettings(test_days, validation_folds, final_test_days)
+    models = ModelSettings(model_names, tree_max_depth)
+    comparison_signature = (forecast, validation, models, interval, archive_info["end"], archive_info["rows"], tuple(horizons.items())) if task == "volatility_comparison" else None
     if st.button("Run ML analysis", type="primary", disabled=(not selected_features and task != "kou_parameters") or not model_names or not has_enough_history or (task == "volatility_comparison" and not horizons)):
         st.session_state.pop("last_holdout_volatility", None)
-        related_tickers = () if task == "kou_parameters" else tuple(
-            ticker for ticker in tickers
-            if ticker != target_ticker and f"correlation_{ticker.lower()}" in selected_features
-        )
         data_file = STOCK_DATA_FILE if market == "Stocks" else CRYPTO_DATA_FILE
         log = StringIO()
         progress_bar = st.progress(0, text="Starting ML analysis…")
@@ -116,11 +116,11 @@ def render_ml_page(market, tickers, archive_info=None):
         report_model_progress = scaled_progress(progress_bar, status, 0.02, 0.99)
         try:
             with st.spinner("Running the model on saved market data…"), redirect_stdout(log), redirect_stderr(log):
-                settings = {"target_ticker": target_ticker, "related_tickers": related_tickers, "volatility_window": volatility_window, "correlation_window": correlation_window, "interval": interval, "model_names": model_names, "tree_max_depth": tree_max_depth, "features": selected_features, "data_file": data_file, "test_days": test_days, "validation_folds": validation_folds, "final_test_days": final_test_days}
+                data = MarketData(data_file)
                 if task == "volatility_comparison":
-                    results = compare_volatility_horizons(horizons, progress_callback=report_model_progress, **settings)
+                    results = compare_volatility_horizons(horizons, data, forecast, validation, models, progress_callback=report_model_progress)
                 else:
-                    results = train_models(horizon=horizon, task=task, har_windows_days=har_windows_days, kou_estimation_window=kou_window_days * bars_per_day if task == "kou_parameters" else None, kou_estimate_step=kou_step_days * bars_per_day if task == "kou_parameters" else None, kou_sample_bars=kou_sample_bars, progress_callback=report_model_progress, **settings)
+                    results = train_models(data, forecast, validation, models, progress_callback=report_model_progress)
             st.success("ML analysis complete")
             scaled_progress(progress_bar, status, 0, 1)(1, "Complete")
             if task == "volatility_comparison":

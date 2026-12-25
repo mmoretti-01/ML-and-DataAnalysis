@@ -1,9 +1,8 @@
-from datetime import datetime
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import numpy as np
 
+from data.market_data import MarketData
 from analysis import high_low_range
 from ._time_axis import trading_time_positions
 
@@ -14,19 +13,10 @@ PLOT_DIR = PROJECT_DIR / "plots" / "results"
 
 
 def plot_high_low_range(ticker, interval="1h", data_file=DATA_FILE, compress_gaps=True):
-    with np.load(data_file, allow_pickle=False) as exported:
-        data = exported["data"]
-        stock_names = exported["tickers"].astype(str).tolist()
-        info_names = exported["information"].astype(str).tolist()
-        timestamps = [datetime.fromisoformat(value) for value in exported["timestamps"]]
-
-    stock_index = stock_names.index(ticker)
-    high_index = info_names.index("High")
-    low_index = info_names.index("Low")
-    price_range = high_low_range(
-        data[stock_index, high_index, :],
-        data[stock_index, low_index, :],
-    )
+    market = MarketData(data_file)
+    timestamps = market.timestamps
+    candles = market.candles(ticker)
+    price_range = high_low_range(candles["High"], candles["Low"])
 
     fig, ax = plt.subplots(figsize=(12, 6.5), dpi=150, layout="constrained")
     positions = trading_time_positions(ax, timestamps, compress_gaps)

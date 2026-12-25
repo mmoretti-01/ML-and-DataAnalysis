@@ -11,6 +11,7 @@ import requests
 from data.time_utils import days_to_bars, interval_to_minutes
 from data.providers.yahoo import INFORMATION as OHLCV
 from data.archive.merge import merge_archive_data
+from data.market_data import MarketData
 
 
 DATA_FILE = Path(__file__).resolve().parents[1] / "local" / "crypto_data.npz"
@@ -76,14 +77,8 @@ def update_crypto_price_array(tickers=("BTCUSDT", "ETHUSDT", "BNBUSDT"), days=73
     if not output.exists():
         return export_crypto_price_array(tickers, days, interval, output, progress_callback)
 
-    with np.load(output, allow_pickle=False) as saved:
-        old_data = saved["data"]
-        old_tickers = saved["tickers"].astype(str).tolist()
-        old_information = saved["information"].astype(str).tolist()
-        old_timestamps = saved["timestamps"].astype(str).tolist()
-        old_interval = str(saved["interval"].item()) if "interval" in saved.files else ""
-
-    if old_tickers != list(tickers) or old_interval != interval or old_information != list(INFORMATION):
+    archive = MarketData(output)
+    if archive.tickers != list(tickers) or archive.interval != interval or archive.information != list(INFORMATION):
         print("Crypto archive settings changed; downloading the configured history again.")
         return export_crypto_price_array(tickers, days, interval, output, progress_callback)
 
@@ -91,8 +86,8 @@ def update_crypto_price_array(tickers=("BTCUSDT", "ETHUSDT", "BNBUSDT"), days=73
     end_seconds = int(datetime.now(timezone.utc).timestamp() // (interval_minutes * 60)) * interval_minutes * 60
     end = datetime.fromtimestamp(end_seconds, timezone.utc)
     retention_start = end - timedelta(days=days)
-    oldest_timestamp = pd.to_datetime(old_timestamps[0], utc=True).to_pydatetime()
-    last_timestamp = pd.to_datetime(old_timestamps[-1], utc=True).to_pydatetime()
+    oldest_timestamp = archive.timestamps[0].to_pydatetime()
+    last_timestamp = archive.timestamps[-1].to_pydatetime()
     missing_days = max(
         ceil((end - last_timestamp).total_seconds() / 86400) + 1,
         ceil((oldest_timestamp - retention_start).total_seconds() / 86400) + 1,
@@ -101,12 +96,8 @@ def update_crypto_price_array(tickers=("BTCUSDT", "ETHUSDT", "BNBUSDT"), days=73
     temporary_output = output.with_name(f".{output.stem}_update.npz")
     new_data = export_crypto_price_array(tickers, update_days, interval, temporary_output, progress_callback)
 
-    with np.load(temporary_output, allow_pickle=False) as saved:
-        new_timestamps = saved["timestamps"].astype(str).tolist()
+    new_timestamps = MarketData(temporary_output).timestamp_strings
     temporary_output.unlink()
-
-    merge_archive_data(old_data, old_timestamps, new_data, new_timestamps, tickers, old_information, interval, days, end, output, close_times=True)
-    with np.load(output, allow_pickle=False) as saved:
-        data = saved["data"]
+    data = merge_archive_data(archive.data, archive.timestamp_strings, new_data, new_timestamps, tickers, archive.information, interval, days, end, output, close_times=True)
     print(f"Updated crypto archive with shape {data.shape} at {output}")
     return data

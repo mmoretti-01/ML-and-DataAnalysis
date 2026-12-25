@@ -1,9 +1,10 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
+from data.market_data import MarketData
 from data.time_utils import interval_to_minutes
 from analysis import rolling_semivolatility, rolling_volatility, simple_returns
 from ._time_axis import trading_time_positions
@@ -15,28 +16,19 @@ PLOT_DIR = PROJECT_DIR / "plots" / "results"
 
 
 def plot_volatility(ticker, window=60, interval="1m", data_file=DATA_FILE, compress_gaps=True, show_semivolatility=True):
-    with np.load(data_file, allow_pickle=False) as exported:
-        data = exported["data"]
-        stock_names = exported["tickers"].astype(str).tolist()
-        info_names = exported["information"].astype(str).tolist()
-        timestamps = [datetime.fromisoformat(value) for value in exported["timestamps"]]
-
-    stock_index = stock_names.index(ticker)
-    close_index = info_names.index("Close")
-    prices = data[stock_index, close_index, :]
+    market = MarketData(data_file)
+    timestamps = market.timestamps
+    prices = market.close(ticker)
     valid = np.isfinite(prices)
-    prices = prices[valid]
-    timestamps = [timestamp for timestamp, keep in zip(timestamps, valid) if keep]
-
-    returns = simple_returns(prices)
-    duration = timedelta(minutes=interval_to_minutes(interval)) if interval.endswith(("m", "h")) else None
-    if duration is not None:
-        gaps = np.array(
-            [timestamps[index + 1] - timestamps[index] != duration for index in range(len(timestamps) - 1)]
-        )
+    timestamps = timestamps[valid]
+    returns = simple_returns(prices[valid])
+    if interval.endswith(("m", "h")):
+        duration = timedelta(minutes=interval_to_minutes(interval))
+        gaps = timestamps[1:] - timestamps[:-1] != duration
         returns[gaps] = np.nan
 
     volatility = rolling_volatility(returns, window) * 100
+
     fig, ax = plt.subplots(figsize=(12, 6.5), dpi=150, layout="constrained")
     positions = trading_time_positions(ax, timestamps, compress_gaps)
     ax.plot(positions[window:], volatility, color="C0", linewidth=1.5, label="Standard volatility")

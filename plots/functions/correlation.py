@@ -1,11 +1,12 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
+from data.market_data import MarketData
 from data.time_utils import interval_to_minutes
-from analysis import rolling_correlation, simple_returns
+from analysis import rolling_correlation
 from ._time_axis import trading_time_positions
 
 
@@ -16,23 +17,13 @@ PLOT_DIR = PROJECT_DIR / "plots" / "results"
 
 def plot_rolling_correlation(first_ticker, second_ticker, window=60, interval="1m", data_file=DATA_FILE, compress_gaps=True):
     """Plot the rolling correlation of two stocks' simple returns."""
-    with np.load(data_file, allow_pickle=False) as exported:
-        data = exported["data"]
-        stock_names = exported["tickers"].astype(str).tolist()
-        info_names = exported["information"].astype(str).tolist()
-        timestamps = [datetime.fromisoformat(value) for value in exported["timestamps"]]
-
-    close_index = info_names.index("Close")
-    first_prices = data[stock_names.index(first_ticker), close_index, :]
-    second_prices = data[stock_names.index(second_ticker), close_index, :]
-
-    first_returns = simple_returns(first_prices)
-    second_returns = simple_returns(second_prices)
-    duration = timedelta(minutes=interval_to_minutes(interval)) if interval.endswith(("m", "h")) else None
-    if duration is not None:
-        gaps = np.array(
-            [timestamps[index + 1] - timestamps[index] != duration for index in range(len(timestamps) - 1)]
-        )
+    market = MarketData(data_file)
+    timestamps = market.timestamps
+    first_returns = market.returns(first_ticker).to_numpy(copy=True)
+    second_returns = market.returns(second_ticker).to_numpy(copy=True)
+    if interval.endswith(("m", "h")):
+        duration = timedelta(minutes=interval_to_minutes(interval))
+        gaps = timestamps[1:] - timestamps[:-1] != duration
         first_returns[gaps] = np.nan
         second_returns[gaps] = np.nan
 

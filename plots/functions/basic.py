@@ -1,9 +1,9 @@
-from datetime import datetime
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
+from data.market_data import MarketData
 from ._time_axis import trading_time_positions
 
 
@@ -13,21 +13,17 @@ PLOT_DIR = PROJECT_DIR / "plots" / "results"
 
 
 def _plot(tickers, information, title, normalize=False, data_file=DATA_FILE, compress_gaps=True):
-    with np.load(data_file, allow_pickle=False) as exported:
-        data = exported["data"]
-        stock_names = exported["tickers"].astype(str).tolist()
-        info_names = exported["information"].astype(str).tolist()
-        timestamps = [datetime.fromisoformat(value) for value in exported["timestamps"]]
+    market = MarketData(data_file)
+    timestamps = market.timestamps
 
     fig, ax = plt.subplots(figsize=(12, 6.5), dpi=150, layout="constrained")
     positions = trading_time_positions(ax, timestamps, compress_gaps)
     line_styles = ["-", "--", ":", "-."]
 
     for stock_number, ticker in enumerate(tickers):
-        stock_index = stock_names.index(ticker)
+        candles = market.candles(ticker)
         for info_number, info in enumerate(information):
-            info_index = info_names.index(info)
-            values = data[stock_index, info_index, :]
+            values = candles[info].to_numpy()
             if normalize:
                 values = values / values[np.isfinite(values)][0] * 100
 

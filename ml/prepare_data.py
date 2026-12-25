@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from analysis.candle_features import add_candle_features
+from data.market_data import MarketData
 from data.time_utils import interval_to_minutes
 from ml.datasets.features import build_past_features
 from ml.datasets.kou import prepare_kou_dataset
@@ -22,22 +23,11 @@ INTERVAL = "1m"
 
 
 def load_prices(data_file, target_ticker, related_tickers):
-    with np.load(data_file, allow_pickle=False) as saved:
-        data = saved["data"]
-        tickers = saved["tickers"].astype(str).tolist()
-        information = saved["information"].astype(str).tolist()
-        timestamps = pd.to_datetime(saved["timestamps"], utc=True)
-
-    close_column = information.index("Close")
-    prices = {
-        ticker: data[tickers.index(ticker), close_column]
-        for ticker in (target_ticker,) + tuple(related_tickers)
-    }
-    target_has_price = np.isfinite(prices[target_ticker])
-    timestamps = timestamps[target_has_price]
-    prices = {ticker: values[target_has_price] for ticker, values in prices.items()}
-    candles = pd.DataFrame(data[tickers.index(target_ticker)].T, columns=information)
-    return prices, timestamps, candles.loc[target_has_price].reset_index(drop=True)
+    market = MarketData(data_file)
+    candles = market.candles(target_ticker)
+    valid = np.isfinite(candles["Close"].to_numpy())
+    prices = {ticker: market.close(ticker).to_numpy()[valid] for ticker in (target_ticker, *related_tickers)}
+    return prices, market.timestamps[valid], candles.loc[valid].reset_index(drop=True)
 
 
 def feature_history(ticker, features, window, interval, data_file, dates):

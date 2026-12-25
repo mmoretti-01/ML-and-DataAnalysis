@@ -1,6 +1,4 @@
-import numpy as np
-
-from data.time_utils import days_to_bars, interval_to_minutes
+from data.market_data import MarketData
 from data.providers.binance import DATA_FILE
 
 
@@ -46,18 +44,16 @@ CRYPTO_DATA_TICKERS = tuple(dict.fromkeys((*ML_TICKERS, *PLOT_TICKERS)))
 def main():
     if not DATA_FILE.exists():
         raise SystemExit("No saved crypto data; run `make fetch-crypto` first.")
-    with np.load(DATA_FILE, allow_pickle=False) as saved:
-        saved_tickers = saved["tickers"].astype(str).tolist()
-        saved_interval = str(saved["interval"].item()) if "interval" in saved.files else ""
+    market = MarketData(DATA_FILE)
+    saved_interval = market.interval
     required_tickers = ML_TICKERS if MODE == "ml" else PLOT_TICKERS
-    if not saved_interval or not set(required_tickers).issubset(saved_tickers):
+    if not saved_interval or not set(required_tickers).issubset(market.tickers):
         raise SystemExit("Saved crypto data does not contain the configured tickers or interval metadata; update it from the Archive page first.")
 
     if MODE == "ml":
         from ml.train_models import train_models
 
-        interval_minutes = interval_to_minutes(saved_interval)
-        bars_per_day = days_to_bars(1, interval_minutes)
+        bars_per_day = market.bars_per_day
         horizon = ML_KOU_HORIZON_DAYS * bars_per_day if ML_TASK == "kou_parameters" else ML_HORIZON
         train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_FEATURE_WINDOW, correlation_window=ML_FEATURE_WINDOW, horizon=horizon, interval=saved_interval, task=ML_TASK, model_names=ML_MODELS, tree_max_depth=ML_TREE_MAX_DEPTH, har_windows_days=ML_HAR_WINDOWS_DAYS, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS, kou_estimation_window=ML_KOU_ESTIMATION_WINDOW_DAYS * bars_per_day, kou_estimate_step=ML_KOU_ESTIMATE_STEP_DAYS * bars_per_day, kou_sample_bars=ML_KOU_SAMPLE_BARS)
         return

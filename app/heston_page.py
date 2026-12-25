@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from data.market_data import MarketData
 from data.time_utils import interval_to_minutes
 from common import read_archive_info
 from data.providers.binance import DATA_FILE
@@ -30,10 +31,7 @@ def heston_history(ticker, archive, parameter_targets=False):
     maximum = archive["days"] - horizon
     window = st.sidebar.number_input(label, 3, maximum, min(90, maximum))
     st.sidebar.caption("Each day we estimate four parameters together. Initial variance uses only the last complete block.")
-    with np.load(DATA_FILE, allow_pickle=False) as saved:
-        index = saved["tickers"].astype(str).tolist().index(ticker)
-        close = saved["information"].astype(str).tolist().index("Close")
-        prices = pd.Series(saved["data"][index, close], index=pd.to_datetime(saved["timestamps"], utc=True))
+    prices = MarketData(DATA_FILE).close(ticker)
     estimates = backtest_heston(prices, minutes, window, horizon, block, mode, parameter_targets=parameter_targets, max_lag_hours=max_lag)
     missing = estimates.initial_variance.isna().sum()
     if missing:

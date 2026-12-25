@@ -1,10 +1,8 @@
-from datetime import datetime
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import numpy as np
 
-from analysis import simple_returns
+from data.market_data import MarketData
 from ._time_axis import trading_time_positions
 
 
@@ -14,15 +12,9 @@ PLOT_DIR = PROJECT_DIR / "plots" / "results"
 
 
 def plot_returns(ticker, interval="1h", data_file=DATA_FILE, compress_gaps=True):
-    with np.load(data_file, allow_pickle=False) as exported:
-        data = exported["data"]
-        stock_names = exported["tickers"].astype(str).tolist()
-        info_names = exported["information"].astype(str).tolist()
-        timestamps = [datetime.fromisoformat(value) for value in exported["timestamps"]]
-
-    stock_index = stock_names.index(ticker)
-    close_index = info_names.index("Close")
-    returns = simple_returns(data[stock_index, close_index, :]) * 100
+    market = MarketData(data_file)
+    timestamps = market.timestamps
+    returns = market.returns(ticker) * 100
 
     fig, ax = plt.subplots(figsize=(12, 6.5), dpi=150, layout="constrained")
     positions = trading_time_positions(ax, timestamps, compress_gaps)

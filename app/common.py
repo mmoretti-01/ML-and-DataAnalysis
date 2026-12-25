@@ -2,10 +2,10 @@
 
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import streamlit as st
 
+from data.market_data import MarketData
 from analysis.candle_features import OHLCV_FEATURES, TRADE_FEATURES
 
 
@@ -53,26 +53,21 @@ def history_limit(market, interval):
 
 
 def read_archive_info(data_file, infer_interval=False):
-    with np.load(data_file, allow_pickle=False) as saved:
-        interval = str(saved["interval"].item()) if "interval" in saved.files else ""
-        timestamps = saved["timestamps"]
-        inferred = False
-        if infer_interval and not interval and len(timestamps) > 1:
-            times = pd.to_datetime(timestamps, utc=True)
-            minutes = int(times.to_series().diff().mode().iloc[0].total_seconds() / 60)
-            if minutes > 0 and 1440 % minutes == 0:
-                interval = "1d" if minutes == 1440 else f"{minutes}m"
-                inferred = True
-        return {
-            "inferred": inferred,
-            "candle_features": OHLCV_FEATURES + TRADE_FEATURES if "Trades" in saved["information"] else OHLCV_FEATURES,
-            "tickers": saved["tickers"].astype(str).tolist(),
-            "interval": interval,
-            "start": str(timestamps[0]),
-            "end": str(timestamps[-1]),
-            "rows": len(timestamps),
-            "days": max(1, (pd.Timestamp(str(timestamps[-1])) - pd.Timestamp(str(timestamps[0]))).days),
-        }
+    market = MarketData(data_file)
+    timestamps = market.timestamp_strings
+    interval = market.interval
+    if infer_interval and not interval:
+        interval = market.infer_interval()
+    return {
+        "inferred": interval != market.interval,
+        "candle_features": OHLCV_FEATURES + TRADE_FEATURES if "Trades" in market.information else OHLCV_FEATURES,
+        "tickers": market.tickers,
+        "interval": interval,
+        "start": str(timestamps[0]),
+        "end": str(timestamps[-1]),
+        "rows": len(timestamps),
+        "days": max(1, (pd.Timestamp(str(timestamps[-1])) - pd.Timestamp(str(timestamps[0]))).days),
+    }
 
 
 read_crypto_archive_info = read_archive_info

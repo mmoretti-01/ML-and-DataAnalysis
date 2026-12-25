@@ -1,5 +1,4 @@
-import numpy as np
-
+from data.market_data import MarketData
 from data.providers.yahoo import DATA_FILE
 from ml.train_models import train_models
 from plots import compare_stocks, plot_features, plot_high_low, plot_high_low_range, plot_returns, plot_rolling_correlation, plot_stock, plot_volatility
@@ -43,11 +42,10 @@ ML_TICKERS = (ML_TARGET_TICKER,) + ML_RELATED_TICKERS
 def main():
     if not DATA_FILE.exists():
         raise SystemExit("No saved stock data; run `make fetch-stocks` or update it from the app's Archive page first.")
-    with np.load(DATA_FILE, allow_pickle=False) as saved:
-        saved_tickers = saved["tickers"].astype(str).tolist()
-        interval = str(saved["interval"].item()) if "interval" in saved.files else ""
+    market = MarketData(DATA_FILE)
+    interval = market.interval
     required_tickers = ML_TICKERS if MODE == "ml" else PLOT_TICKERS
-    if not interval or not set(required_tickers).issubset(saved_tickers):
+    if not interval or not set(required_tickers).issubset(market.tickers):
         raise SystemExit("Saved stock data does not contain the configured tickers or interval metadata; update it from the Archive page first.")
 
     if MODE == "ml":

@@ -120,6 +120,24 @@ Every task reports a benchmark alongside selected models. Direction uses a major
 
 For a standard next-day HAR-RV comparison, use 1-hour bars with a 24-bar prediction horizon. With the default 1-, 7-, and 30-day HAR windows, a 14-day minimum training span, and 7-day validation and final test periods, allow at least 65 days of data.
 
+## Reading market data
+
+```python
+from data import MarketData
+
+market = MarketData("data/local/crypto_data.npz")
+candles = market.candles("BTCUSDT")
+prices = market.close("BTCUSDT")
+volume = market.volume("BTCUSDT")
+returns = market.returns("BTCUSDT")
+```
+
+Candles are a pandas DataFrame. Prices, volume and simple returns are Series with UTC timestamps. A return belongs to the later candle in each pair. The first return therefore starts at the second timestamp.
+
+Use `market.tickers`, `market.information`, `market.interval` and `market.timestamps` to inspect the archive. For a known interval, `market.bars_per_day` counts bars in 24 hours. Stock exchanges have shorter trading sessions. For older archives without a saved interval, `market.infer_interval()` estimates it from timestamp spacing.
+
+The instance loads the price array only on first access and reuses it. Create a new instance after updating an archive.
+
 ## Project layout
 
 ```text
@@ -127,6 +145,7 @@ Quant/
 ├── analysis/          # Reusable market calculations
 ├── app/               # Streamlit browser interface
 ├── data/
+│   ├── market_data.py # MarketData archive reader
 │   ├── providers/     # Yahoo Finance and Binance data functions
 │   ├── archive/       # Settings, merge logic, and fetch commands
 │   └── local/         # Downloaded archives and saved settings, excluded from Git

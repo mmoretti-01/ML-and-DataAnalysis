@@ -6,7 +6,7 @@ def trading_time_positions(ax, timestamps, compress_gaps=True):
     if compress_gaps:
         positions = np.arange(len(timestamps))
     else:
-        positions = np.array([(timestamp - timestamps[0]).total_seconds() for timestamp in timestamps])
+        positions = (timestamps - timestamps[0]).total_seconds().to_numpy()
 
     tick_indexes = np.linspace(0, len(timestamps) - 1, min(8, len(timestamps)), dtype=int)
     ax.set_xticks(positions[tick_indexes])

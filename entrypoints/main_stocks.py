@@ -2,7 +2,7 @@ import numpy as np
 
 from data.providers.yahoo import DATA_FILE
 from ml.train_models import train_models
-from plots import compare_stocks, plot_high_low, plot_high_low_range, plot_returns, plot_rolling_correlation, plot_stock, plot_volatility
+from plots import compare_stocks, plot_features, plot_high_low, plot_high_low_range, plot_returns, plot_rolling_correlation, plot_stock, plot_volatility
 
 
 AVAILABLE_STOCK_TICKERS = (
@@ -14,7 +14,11 @@ MODE = "plot"  # Choose "plot" or "ml".
 YAHOO_DATA_DAYS = 6
 YAHOO_DATA_INTERVAL = "1m"
 
-PLOT_TYPE = "plot_stock"  # Choose plot_stock, compare_stocks, plot_high_low, plot_returns, plot_high_low_range, plot_volatility or plot_rolling_correlation.
+PLOT_TYPE = "plot_stock"  # Choose plot_stock, compare_stocks, plot_high_low, plot_returns, plot_high_low_range, plot_volatility, plot_features or plot_rolling_correlation.
+PLOT_FEATURES = ("rolling_volatility", "parkinson_volatility", "garman_klass_volatility")
+PLOT_MODE = "Comparison"  # Individual, Comparison, Against price, Against volatility or Against signed volatility
+PLOT_DATES = None  # Optional pair of UTC dates in YYYY-MM-DD format
+PLOT_NORMALISE = False
 PLOT_TICKER = "NVDA"
 PLOT_SECOND_TICKER = "AMD"
 PLOT_TICKERS = (PLOT_TICKER, PLOT_SECOND_TICKER) if PLOT_TYPE in ("compare_stocks", "plot_rolling_correlation") else (PLOT_TICKER,)
@@ -60,6 +64,8 @@ def main():
         saved_plot = plot_returns(PLOT_TICKER, interval, data_file=DATA_FILE)
     elif PLOT_TYPE == "plot_high_low_range":
         saved_plot = plot_high_low_range(PLOT_TICKER, interval, data_file=DATA_FILE)
+    elif PLOT_TYPE == "plot_features":
+        saved_plot = plot_features(PLOT_TICKER, PLOT_FEATURES, PLOT_MODE, ML_FEATURE_WINDOW, interval, DATA_FILE, PLOT_DATES, PLOT_NORMALISE, compress_gaps=True)
     elif PLOT_TYPE == "plot_volatility":
         saved_plot = plot_volatility(PLOT_TICKER, ML_FEATURE_WINDOW, interval, data_file=DATA_FILE)
     elif PLOT_TYPE == "plot_rolling_correlation":

@@ -2,6 +2,7 @@
 
 from .functions import (
     compare_stocks,
+    plot_features,
     plot_high_low,
     plot_high_low_range,
     plot_returns,
@@ -13,6 +14,7 @@ from .functions import (
 
 # Use names as stable selectors instead of numeric list positions.
 PLOT_FUNCTIONS = {
+    "plot_features": plot_features,
     "plot_stock": plot_stock,
     "compare_stocks": compare_stocks,
     "plot_high_low": plot_high_low,
@@ -25,6 +27,7 @@ PLOT_FUNCTIONS = {
 __all__ = [
     "PLOT_FUNCTIONS",
     "compare_stocks",
+    "plot_features",
     "plot_high_low",
     "plot_high_low_range",
     "plot_returns",

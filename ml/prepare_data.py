@@ -40,6 +40,25 @@ def load_prices(data_file, target_ticker, related_tickers):
     return prices, timestamps, candles.loc[target_has_price].reset_index(drop=True)
 
 
+def feature_history(ticker, features, window, interval, data_file, dates):
+    prices, timestamps, candles = load_prices(data_file, ticker, ())
+    if len(timestamps) <= window:
+        raise ValueError("Choose a lookback shorter than the available history.")
+
+    required = set(features)
+    frame = build_past_features(prices, timestamps, ticker, (), window, window, 1, interval_to_minutes(interval), (), required)
+    add_candle_features(frame, candles, required, window)
+
+    # Slice after calculating the features so earlier candles warm up the window.
+    frame = frame.set_index("timestamp")
+    frame = frame[list(features)]
+    if dates:
+        frame = frame.loc[str(dates[0]):str(dates[1])]
+    if frame.empty or (frame.count() < 2).any():
+        raise ValueError("Each feature needs at least two values. Extend the date range or shorten the lookback.")
+    return frame
+
+
 def prepare_dataset(
     target_ticker=TARGET_TICKER,
     related_tickers=RELATED_TICKERS,

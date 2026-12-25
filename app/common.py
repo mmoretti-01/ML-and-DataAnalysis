@@ -26,6 +26,7 @@ PLOT_OPTIONS = {
     "High-low range": "plot_high_low_range",
     "Volatility": "plot_volatility",
     "Volatility only": "plot_volatility_only",
+    "Feature analysis": "plot_features",
     "Rolling correlation": "plot_rolling_correlation",
 }
 ML_FEATURES = (
@@ -51,11 +52,19 @@ def history_limit(market, interval):
     return 365
 
 
-def read_archive_info(data_file):
+def read_archive_info(data_file, infer_interval=False):
     with np.load(data_file, allow_pickle=False) as saved:
         interval = str(saved["interval"].item()) if "interval" in saved.files else ""
         timestamps = saved["timestamps"]
+        inferred = False
+        if infer_interval and not interval and len(timestamps) > 1:
+            times = pd.to_datetime(timestamps, utc=True)
+            minutes = int(times.to_series().diff().mode().iloc[0].total_seconds() / 60)
+            if minutes > 0 and 1440 % minutes == 0:
+                interval = "1d" if minutes == 1440 else f"{minutes}m"
+                inferred = True
         return {
+            "inferred": inferred,
             "candle_features": OHLCV_FEATURES + TRADE_FEATURES if "Trades" in saved["information"] else OHLCV_FEATURES,
             "tickers": saved["tickers"].astype(str).tolist(),
             "interval": interval,

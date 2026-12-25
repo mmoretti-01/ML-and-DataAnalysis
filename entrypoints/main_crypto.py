@@ -8,7 +8,11 @@ AVAILABLE_CRYPTO_TICKERS = ("BTCUSDT", "ETHUSDT", "BNBUSDT", "TRXUSDT", "DOGEUSD
 
 MODE = "ml"  # Choose "ml" or "plot".
 
-PLOT_TYPE = "plot_stock"  # Choose plot_stock, compare_stocks, plot_high_low, plot_returns, plot_high_low_range, plot_volatility or plot_rolling_correlation.
+PLOT_TYPE = "plot_stock"  # Choose plot_stock, compare_stocks, plot_high_low, plot_returns, plot_high_low_range, plot_volatility, plot_features or plot_rolling_correlation.
+PLOT_FEATURES = ("rolling_volatility", "parkinson_volatility", "garman_klass_volatility")
+PLOT_MODE = "Comparison"  # Individual, Comparison, Against price, Against volatility or Against signed volatility
+PLOT_DATES = None  # Optional pair of UTC dates in YYYY-MM-DD format
+PLOT_NORMALISE = False
 PLOT_TICKER = "BTCUSDT"
 PLOT_SECOND_TICKER = "ETHUSDT"
 
@@ -58,7 +62,7 @@ def main():
         train_models(target_ticker=ML_TARGET_TICKER, related_tickers=ML_RELATED_TICKERS, volatility_window=ML_FEATURE_WINDOW, correlation_window=ML_FEATURE_WINDOW, horizon=horizon, interval=saved_interval, task=ML_TASK, model_names=ML_MODELS, tree_max_depth=ML_TREE_MAX_DEPTH, har_windows_days=ML_HAR_WINDOWS_DAYS, features=ML_FEATURES, data_file=DATA_FILE, test_days=ML_TEST_DAYS, validation_folds=ML_VALIDATION_FOLDS, final_test_days=ML_FINAL_TEST_DAYS, kou_estimation_window=ML_KOU_ESTIMATION_WINDOW_DAYS * bars_per_day, kou_estimate_step=ML_KOU_ESTIMATE_STEP_DAYS * bars_per_day, kou_sample_bars=ML_KOU_SAMPLE_BARS)
         return
 
-    from plots import compare_stocks, plot_high_low, plot_high_low_range, plot_returns, plot_rolling_correlation, plot_stock, plot_volatility
+    from plots import compare_stocks, plot_features, plot_high_low, plot_high_low_range, plot_returns, plot_rolling_correlation, plot_stock, plot_volatility
 
     if PLOT_TYPE == "plot_stock":
         saved_plot = plot_stock(PLOT_TICKER, data_file=DATA_FILE, compress_gaps=False)
@@ -70,6 +74,8 @@ def main():
         saved_plot = plot_returns(PLOT_TICKER, saved_interval, data_file=DATA_FILE, compress_gaps=False)
     elif PLOT_TYPE == "plot_high_low_range":
         saved_plot = plot_high_low_range(PLOT_TICKER, saved_interval, data_file=DATA_FILE, compress_gaps=False)
+    elif PLOT_TYPE == "plot_features":
+        saved_plot = plot_features(PLOT_TICKER, PLOT_FEATURES, PLOT_MODE, ML_FEATURE_WINDOW, saved_interval, DATA_FILE, PLOT_DATES, PLOT_NORMALISE, compress_gaps=False)
     elif PLOT_TYPE == "plot_volatility":
         saved_plot = plot_volatility(PLOT_TICKER, ML_FEATURE_WINDOW, saved_interval, data_file=DATA_FILE, compress_gaps=False)
     elif PLOT_TYPE == "plot_rolling_correlation":

@@ -13,6 +13,7 @@ if str(PROJECT_DIR) not in sys.path:
     sys.path.insert(1, str(PROJECT_DIR))
 
 from archive_page import render_archive_page
+from correlation_page import render_correlation_page
 from common import read_archive_info
 from ml_page import render_ml_page
 from options_page import render_options_page
@@ -23,9 +24,9 @@ from data.providers.yahoo import DATA_FILE as STOCK_DATA_FILE
 
 st.set_page_config(page_title="No Idea", page_icon="📈", layout="wide")
 st.title("No Idea")
-st.caption("Choose a plot, ML analysis, or options calculation.")
+st.caption("Explore market data, compare features, train models or price options.")
 
-mode = st.sidebar.radio("Analysis", ("Plot", "Machine learning", "Options", "Archive"))
+mode = st.sidebar.radio("Analysis", ("Plot", "Correlations", "Machine learning", "Options", "Archive"))
 if mode == "Archive":
     render_archive_page()
     st.stop()
@@ -37,7 +38,9 @@ if mode != "Options":
     if not data_file.exists():
         st.error(f"No saved {market.lower()} data. Open the Archive page and update it first.")
         st.stop()
-    archive_info = read_archive_info(data_file)
+    archive_info = read_archive_info(data_file, infer_interval=mode in ("Plot", "Correlations"))
+    if archive_info["inferred"]:
+        st.caption(f"Plot interval inferred from the most common timestamp spacing ({archive_info['interval']}).")
     if not archive_info["interval"]:
         st.error("This archive needs an interval label. Open the Archive page and rebuild it.")
         st.stop()
@@ -48,6 +51,8 @@ if mode != "Options":
 
 if mode == "Plot":
     render_plot_page(market, tickers, archive_info)
+elif mode == "Correlations":
+    render_correlation_page(data_file, archive_info)
 elif mode == "Machine learning":
     render_ml_page(market, tickers, archive_info)
 else:

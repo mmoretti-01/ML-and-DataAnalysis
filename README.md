@@ -66,6 +66,22 @@ Build the C++ library first with `make cpp` when using the stocks or crypto comm
 
 Set `PLOT_TYPE` and the ticker or ticker pair. Available plots include price, comparison, high and low, returns, high-low range, volatility, and rolling correlation. Stock plots compress overnight and weekend gaps; crypto plots use elapsed time and show missing hours as gaps.
 
+Choose **Plot → Feature analysis** for a single feature, a comparison, or a feature panel below price, rolling volatility or signed volatility. **Against signed volatility** uses the ML input `past_signed_semivolatility`. It shows upside semivolatility in green when it is at least as large as downside semivolatility, and negative downside semivolatility in red otherwise. Dates are inclusive in UTC. The default is the last seven calendar dates available. Earlier candles still contribute to the first rolling values. Optional z-scores use only the displayed dates and leave the reference panel in its original units. The charts use decimal returns and volatility.
+
+For the command line, set `PLOT_TYPE = "plot_features"` and choose `PLOT_FEATURES`, `PLOT_MODE`, `PLOT_NORMALISE` and `ML_FEATURE_WINDOW`. Set `PLOT_DATES` to a pair such as `("2026-12-21", "2026-12-22")` or leave it as `None` for the whole archive.
+
+### Correlations
+
+Choose **Analysis → Correlations**. **Same time** compares features at matching timestamps. **Different time** compares rows at time t with columns at t + x. Choose x in bars, independently of the lookback. A 3-bar delay on 5-minute candles means exactly 15 minutes. Both endpoints must exist inside the selected dates. The diagonal shows autocorrelation and opposite cells can differ. Rolling features may share observations when the delay is shorter than the lookback.
+
+**Time dependence** splits history into non-overlapping blocks starting at the first displayed candle. Both endpoints of each pair must fall in the same block. The feature lookback can use earlier history. Incomplete trailing blocks and blocks with fewer than three pairs are skipped. The upper-left triangle shows the equally weighted mean correlation and the lower-right triangle shows the sample standard deviation across blocks. A constant feature in any included block makes its affected summary cells undefined.
+
+For 1-minute BTC candles, try a 30-bar lookback, a 30-bar delay and 7-day blocks. A full week contains up to 10,050 matched pairs. Successive rolling observations can share many bars, so the pairs are dependent.
+
+The shared lookback controls the trailing inputs. The date range controls the sample for the matrix. Every pair uses the same complete rows. Pearson uses the existing C++ correlation function with one full-sample window. Spearman applies it to average ranks. A dash marks an undefined correlation for a constant feature.
+
+For ML feature selection, restrict the map to training dates. Compare models using both features and each one alone on later validation dates. Keep the final test period separate.
+
 ### ML settings
 
 The entrypoints expose the target ticker, prediction task, model choices, tree depth, feature list, horizon, shared feature window, and walk-forward split settings.

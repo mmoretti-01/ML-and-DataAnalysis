@@ -35,6 +35,16 @@ class PayoffBasis:
         n = self.elements
         return diags([1, -2, 1], [0, -1, -2], shape=(n + 1, n - 1), format="csr", dtype=float) / self.h
 
+    @cached_property
+    def M(self):
+        """Mass matrix of the overlapping unit hats."""
+        n = self.elements - 1
+        return diags([1, 4, 1], [-1, 0, 1], shape=(n, n), format="csr", dtype=float) * self.h / 6
+
+    def norm(self, weights):
+        """L² norm of the gross payoff over the strike grid."""
+        return np.sqrt(weights @ (self.M @ weights))
+
     def hat(self, spot, centre):
         return np.maximum(1 - np.abs(np.asarray(spot) - centre) / self.h, 0)
 

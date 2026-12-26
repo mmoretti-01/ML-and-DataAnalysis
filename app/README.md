@@ -32,10 +32,18 @@ The expiration chart updates with the table. Hover to inspect values or
 toggle individual legs, payoff, strikes and break-even prices. Clear
 **Automatic range** in the sidebar to choose your own price limits.
 
-Choose **Strategies → FEM playground** to edit payoff heights at equally
-spaced strikes. The app prices calls with Black–Scholes at zero interest
-and compares their cost with a separate lognormal forecast. Enter the
-forecast mean at expiration and annual volatility. **Match market
-assumptions** sets the mean to spot and uses the market volatility.
-Expected profit should then be zero for any shape, up to numerical error.
-Changing the grid resets the weights. All prices are simulated.
+Choose **Strategies → FEM playground** to explore simulated Black–Scholes
+call premiums and a separate lognormal forecast. The market, forecast and
+strike grid are shared across two modes.
+
+- **Manual** lets you edit signed payoff heights. The boundary heights stay at zero.
+- **Optimal** lets you set the L² norm limit R. The optimiser recalculates
+  read-only weights to maximise expected profit. R limits gross payoff size.
+  Entry cost and maximum loss are unconstrained.
+
+Switching modes preserves your edits and R. Changing the grid resets the
+manual weights. **Replicating calls and unit hats** shows the positions for
+the active mode. In **Optimal**, open **Densities & payoff shape** to
+overlay the manual payoff. **Match market assumptions** sets the forecast
+mean to spot and uses the market volatility. All shapes then have zero
+expected profit under the assumed zero rates and frictionless trading.

@@ -1,14 +1,13 @@
 """Explore signed payoff weights against a simulated market and a forecast."""
 
-from datetime import datetime, timedelta
-
 import numpy as np
 import pandas as pd
 import streamlit as st
 from scipy.stats import lognorm
 
 from options.black_scholes import call_price
-from portfolio.fem import PayoffBasis, expected_payoffs, expected_profit, replicate_portfolio
+from portfolio.fem import PayoffBasis, expected_payoffs, optimal_weights
+from .fem_comparison import plot_comparison
 from .fem_plot import plot_experiment
 
 
@@ -25,26 +24,56 @@ def forecast_payoffs(basis, mean, volatility, years):
     return expected_payoffs(basis, distribution, points)
 
 
-def edit_weights(basis):
-    st.markdown("**Payoff heights**")
-    st.caption("Edit the weights. Both boundary heights stay at zero. Changing the grid resets the weights.")
-    first, second = st.columns(2)
-    reset = first.button("Reset triangle")
-    clear = second.button("Zero weights")
-    if reset or clear or st.session_state.get("fem_basis") != basis:
-        st.session_state.fem_basis = basis
-        st.session_state.fem_peak = 0.0 if clear else 2000.0
-        st.session_state.fem_version = st.session_state.get("fem_version", 0) + 1
-
+def reset_weights(basis, zero=False):
     heights = np.minimum(basis.centres - basis.minimum_strike, basis.maximum_strike - basis.centres)
-    rows = pd.DataFrame({"Strike": basis.centres, "Weight": heights / heights.max() * st.session_state.fem_peak})
+    st.session_state.fem_basis = basis
+    st.session_state.fem_manual = np.zeros_like(heights) if zero else 2000 * heights / heights.max()
+    st.session_state.fem_initial = None
+
+
+def manual_weights(basis):
+    reset, clear = st.columns(2)
+    triangle = reset.button("Reset triangle", width="stretch")
+    zero = clear.button("Zero weights", width="stretch")
+    if triangle or zero:
+        reset_weights(basis, zero)
+
+    # Streamlit replays edits on the initial rows. Keep a separate copy when the editor is hidden.
+    if st.session_state.fem_initial is None:
+        st.session_state.fem_initial = st.session_state.fem_manual.copy()
+        st.session_state.fem_version = st.session_state.get("fem_version", 0) + 1
+    key = f"fem_weights_{st.session_state.fem_version}"
+    rows = pd.DataFrame({"Strike": basis.centres, "Weight": st.session_state.fem_initial})
     columns = {"Weight": st.column_config.NumberColumn(required=True, format="%.2f")}
-    edited = st.data_editor(rows, disabled=["Strike"], column_config=columns, hide_index=True, width="stretch", key=f"fem_weights_{st.session_state.fem_version}")
-    return edited["Weight"].to_numpy()
+    edited = st.data_editor(rows, disabled=["Strike"], column_config=columns, hide_index=True, width="stretch", height=280, key=key)
+    st.session_state.fem_manual = edited["Weight"].to_numpy()
+    return st.session_state.fem_manual
+
+
+def optimised_weights(basis, edge):
+    st.session_state.fem_initial = None
+    radius = st.number_input("L² norm limit R", min_value=0.0, value=st.session_state.get("fem_radius", 100000.0),
+                             step=10000.0, key="fem_limit", help="Limits the size of the gross payoff curve. Entry cost and maximum loss are separate.")
+    st.session_state.fem_radius = radius
+    weights = optimal_weights(basis, edge, radius)
+    rows = pd.DataFrame({"Strike": basis.centres, "Optimal weight": weights, "Unit profit": edge})
+    st.dataframe(rows, hide_index=True, width="stretch", height=280)
+    return weights
+
+
+def show_metrics(basis, weights, cost, payoff):
+    heights = np.r_[0, weights, 0]
+    left, right = st.columns(2)
+    left.metric("Expected profit", f"{payoff - cost:,.2f}", help="Forecast average of your P&L across all expiration prices.")
+    right.metric("Entry cost", f"{cost:,.2f}", help="A negative cost means you receive a credit.")
+    left.metric("Maximum profit", f"{max(0, heights.max() - cost):,.2f}", help="Best P&L at a single expiration price.")
+    right.metric("Maximum loss", f"{max(0, cost - heights.min()):,.2f}")
+    left.metric("Expected payoff", f"{payoff:,.2f}")
+    right.metric("L² norm", f"{basis.norm(weights):,.2f}")
 
 
 def render_fem_page():
-    st.caption("Start with a triangle or set all weights to zero. A negative weight sells hats at that strike.")
+    mode = st.radio("Weight selection", ("Manual", "Optimal"), horizontal=True, label_visibility="collapsed")
     st.sidebar.subheader("Simulated market")
     spot = st.sidebar.number_input("Current spot", min_value=0.01, value=90000.0)
     market_vol = st.sidebar.number_input("Implied volatility (% annual)", min_value=0.1, max_value=300.0, value=60.0, step=1.0) / 100
@@ -68,30 +97,47 @@ def render_fem_page():
         st.warning("Choose a maximum strike above the minimum.")
         return
     basis = PayoffBasis(low, high, elements)
-    st.sidebar.caption(f"Element width {basis.h:,.2f} · {elements - 1} editable weights")
+    st.sidebar.caption(f"Element width {basis.h:,.2f} · {elements - 1} interior strikes. Changing the grid resets manual weights.")
 
     premiums = np.array([call_price(spot, strike, years, 0, market_vol) for strike in basis.strikes])
     g = forecast_payoffs(basis, mean, forecast_vol, years)
-    left, right = st.columns([2, 3])
-    with left:
-        weights = edit_weights(basis)
-    with right:
-        st.markdown("**Replicating calls**")
-        st.caption("Positive quantities buy calls. Negative quantities sell them. Premiums are per unit.")
-        calls = pd.DataFrame({"Strike": basis.strikes, "Premium": premiums, "Quantity": basis.B @ weights})
-        st.dataframe(calls, hide_index=True, width="stretch", column_config={"Premium": st.column_config.NumberColumn(format="%.2f")})
+    unit_costs = basis.B.T @ premiums
+    # Identical densities have zero edge. Do not optimise quadrature noise.
+    if mean == spot and forecast_vol == market_vol:
+        g = unit_costs
+    edge = g - unit_costs
 
-    portfolio = replicate_portfolio(basis, weights, datetime.now() + timedelta(days=days), premiums)
-    profit = expected_profit(basis, weights, premiums, g)
-    cost = portfolio.entry_cost()
-    # Gross extrema occur at the nodes, including the zero boundaries.
-    heights = np.r_[0, weights, 0]
-    metrics = st.columns(5)
-    metrics[0].metric("Entry cost", f"{cost:,.2f}")
-    metrics[1].metric("Expected payoff", f"{weights @ g:,.2f}")
-    metrics[2].metric("Expected profit", f"{profit:,.2f}" if abs(profit) >= 0.005 else "0.00")
-    metrics[3].metric("Maximum loss", f"{max(0, cost - heights.min()):,.2f}")
-    metrics[4].metric("Maximum profit", f"{max(0, heights.max() - cost):,.2f}")
+    if st.session_state.get("fem_basis") != basis or "fem_manual" not in st.session_state:
+        reset_weights(basis)
+
+    inputs, results = st.columns([3, 2], gap="large")
+    with inputs:
+        if mode == "Manual":
+            st.caption("Edit the payoff heights. The two outer strikes stay at zero.")
+            weights = manual_weights(basis)
+        else:
+            st.caption("Set R to maximise expected profit. The optimiser updates the weights automatically.")
+            weights = optimised_weights(basis, edge)
+
+    cost = weights @ unit_costs
+    with results:
+        st.markdown(f"**{mode} portfolio**")
+        show_metrics(basis, weights, cost, weights @ g)
+        if mode == "Optimal":
+            st.caption("R controls payoff size. Entry cost and maximum loss are unconstrained.")
+            if np.allclose(edge, 0, atol=1e-12):
+                st.info("All shapes have effectively zero expected profit. The optimiser returns zero weights.")
+
+    with st.expander("Replicating calls and unit hats"):
+        st.caption("Positive quantities buy calls. Negative quantities sell them. Unit profit is the expected profit from one long hat.")
+        calls = pd.DataFrame({"Strike": basis.strikes, "Call premium": premiums, "Call quantity": basis.B @ weights,
+                              "Unit hat cost": np.r_[np.nan, unit_costs, np.nan], "Unit profit": np.r_[np.nan, edge, np.nan]})
+        st.dataframe(calls, hide_index=True, width="stretch")
 
     distribution = price_distribution(mean, forecast_vol, years)
-    plot_experiment(basis, weights, distribution, cost, g - basis.B.T @ premiums)
+    market = price_distribution(spot, market_vol, years)
+    analysis, comparison = st.tabs(["Portfolio P&L", "Densities & payoff shape"])
+    with analysis:
+        plot_experiment(basis, weights, distribution, cost, edge)
+    with comparison:
+        plot_comparison(basis, weights, mode, distribution, market, edge)

@@ -5,6 +5,7 @@ from math import inf
 
 import streamlit as st
 
+from .fem_page import render_fem_page
 from .portfolio_editor import edit_portfolio
 from .visualisation import plot_portfolio
 
@@ -18,6 +19,10 @@ def break_even_label(low, high):
 
 
 def render_strategies_page():
+    mode = st.sidebar.radio("Strategy mode", ("Portfolio editor", "FEM playground"))
+    if mode == "FEM playground":
+        st.subheader("FEM playground")
+        return render_fem_page()
     st.subheader("Strategies")
     ticker = st.sidebar.text_input("Underlying", "BTCUSDT").strip()
     spot = st.sidebar.number_input("Current spot", min_value=0.01, value=90000.0)

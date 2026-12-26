@@ -31,3 +31,11 @@ example** to rebuild a preset at the current spot. All premiums are examples.
 The expiration chart updates with the table. Hover to inspect values or
 toggle individual legs, payoff, strikes and break-even prices. Clear
 **Automatic range** in the sidebar to choose your own price limits.
+
+Choose **Strategies → FEM playground** to edit payoff heights at equally
+spaced strikes. The app prices calls with Black–Scholes at zero interest
+and compares their cost with a separate lognormal forecast. Enter the
+forecast mean at expiration and annual volatility. **Match market
+assumptions** sets the mean to spot and uses the market volatility.
+Expected profit should then be zero for any shape, up to numerical error.
+Changing the grid resets the weights. All prices are simulated.

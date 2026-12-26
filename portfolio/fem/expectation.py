@@ -4,14 +4,16 @@ import numpy as np
 from scipy.integrate import quad
 
 
-def expected_payoffs(basis, distribution):
+def expected_payoffs(basis, distribution, points=()):
     """Compute one expected unit payoff per interior strike."""
     def expectation(centre):
         def integrand(spot):
             return basis.hat(spot, centre) * distribution.pdf(spot)
 
         # Each hat is zero outside its neighbours and changes slope at its centre.
-        return quad(integrand, centre - basis.h, centre + basis.h, points=[centre])[0]
+        low, high = centre - basis.h, centre + basis.h
+        splits = [centre] + [s for s in points if low < s < high]
+        return quad(integrand, low, high, points=splits)[0]
 
     return np.array([expectation(centre) for centre in basis.centres])
 

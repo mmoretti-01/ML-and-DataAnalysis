@@ -12,3 +12,8 @@ venv/
 data/local/
 plots/results/
 cpp/*.dylib
+
+# Local research notes
+/notes/payoff_basis.tex
+/notes/payoff_basis.pdf
+/ROADMAP.md

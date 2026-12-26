@@ -37,11 +37,15 @@ call premiums and a separate lognormal forecast. The market, forecast and
 strike grid are shared across two modes.
 
 - **Manual** lets you edit signed payoff heights. The boundary heights stay at zero.
-- **Optimal** lets you set the L² norm limit R. The optimiser recalculates
-  read-only weights to maximise expected profit. R limits gross payoff size.
-  Entry cost and maximum loss are unconstrained.
+- **Optimal** maximises expected profit with two choices. **Trading limits**
+  caps the absolute net number of calls at each strike and the worst
+  portfolio loss at expiration, including the net premium. Quantities may be
+  fractional. **Max gross purchase cost** caps premiums paid for long calls
+  without deducting sale proceeds. Enable **Limit gross purchase cost** to set it.
+  The model ignores margin requirements. **L² norm**
+  limits gross payoff size only.
 
-Switching modes preserves your edits and R. Changing the grid resets the
+Switching modes preserves your edits and limits. Changing the grid resets the
 manual weights. **Replicating calls and unit hats** shows the positions for
 the active mode. In **Optimal**, open **Densities & payoff shape** to
 overlay the manual payoff. **Match market assumptions** sets the forecast

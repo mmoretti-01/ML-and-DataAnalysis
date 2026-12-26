@@ -6,7 +6,8 @@ import streamlit as st
 from scipy.stats import lognorm
 
 from options.black_scholes import call_price
-from portfolio.fem import PayoffBasis, expected_payoffs, optimal_weights
+from portfolio.fem import PayoffBasis, expected_payoffs
+from portfolio.fem.optimisation import constrained_weights, optimal_weights
 from .fem_comparison import plot_comparison
 from .fem_plot import plot_experiment
 
@@ -50,22 +51,49 @@ def manual_weights(basis):
     return st.session_state.fem_manual
 
 
-def optimised_weights(basis, edge):
+def optimised_weights(basis, edge, unit_costs, premiums):
     st.session_state.fem_initial = None
-    radius = st.number_input("L² norm limit R", min_value=0.0, value=st.session_state.get("fem_radius", 100000.0),
-                             step=10000.0, key="fem_limit", help="Limits the size of the gross payoff curve. Entry cost and maximum loss are separate.")
-    st.session_state.fem_radius = radius
-    weights = optimal_weights(basis, edge, radius)
-    rows = pd.DataFrame({"Strike": basis.centres, "Optimal weight": weights, "Unit profit": edge})
-    st.dataframe(rows, hide_index=True, width="stretch", height=280)
+    methods = ("Trading limits", "L² norm")
+    method = st.radio("Optimisation constraint", methods, index=st.session_state.get("fem_method", 0), horizontal=True, key="fem_method_input")
+    st.session_state.fem_method = methods.index(method)
+    if method == "Trading limits":
+        left, right = st.columns(2)
+        quantity = left.number_input("Max calls per strike", min_value=0.0, value=st.session_state.get("fem_quantity", 2.0), step=0.1, key="fem_quantity_input")
+        loss = right.number_input("Max loss at expiry", min_value=0.0, value=st.session_state.get("fem_loss", 1000.0), step=100.0, key="fem_loss_input")
+        limit = st.checkbox("Limit gross purchase cost", value=st.session_state.get("fem_limit_purchases", False), key="fem_limit_purchases_input")
+        st.session_state.fem_limit_purchases = limit
+        budget = None
+        if limit:
+            budget = st.number_input("Max gross purchase cost", min_value=0.0, value=st.session_state.get("fem_budget", 1000.0), step=100.0,
+                                     key="fem_budget_input", help="Only purchased calls count. Selling calls does not increase this budget.")
+            st.session_state.fem_budget = budget
+        st.session_state.fem_quantity = quantity
+        st.session_state.fem_loss = loss
+        weights = constrained_weights(basis, edge, unit_costs, quantity, loss, premiums=premiums, max_purchase=budget)
+        st.caption(f"Largest position: {np.max(np.abs(basis.B @ weights)):.4g} calls. Limits apply to long and short positions. Fractional calls are allowed.")
+    else:
+        radius = st.number_input("L² norm limit R", min_value=0.0, value=st.session_state.get("fem_radius", 100000.0), step=10000.0, key="fem_limit")
+        st.session_state.fem_radius = radius
+        weights = optimal_weights(basis, edge, radius)
+        st.caption("R controls payoff size. Entry cost and maximum loss are unconstrained.")
+
+    rows = pd.DataFrame({"Strike": basis.strikes, "Payoff height": np.r_[0, weights, 0],
+                         "Call quantity": basis.B @ weights, "Unit profit": np.r_[np.nan, edge, np.nan]})
+    columns = {"Payoff height": st.column_config.NumberColumn(format="%.2f", help="Gross payoff at this strike, before premiums."),
+               "Call quantity": st.column_config.NumberColumn(format="%.5f", help="Positive buys calls, negative sells calls."),
+               "Unit profit": st.column_config.NumberColumn(help="Expected profit per unit hat. There are no hats at the outer strikes.")}
+    st.dataframe(rows, column_config=columns, hide_index=True, width="stretch", height=280)
     return weights
 
 
-def show_metrics(basis, weights, cost, payoff):
+def show_metrics(basis, weights, cost, payoff, premiums):
     heights = np.r_[0, weights, 0]
+    quantities = basis.B @ weights
     left, right = st.columns(2)
     left.metric("Expected profit", f"{payoff - cost:,.2f}", help="Forecast average of your P&L across all expiration prices.")
-    right.metric("Entry cost", f"{cost:,.2f}", help="A negative cost means you receive a credit.")
+    right.metric("Net entry cost", f"{cost:,.2f}", help="A negative cost means you receive a credit.")
+    left.metric("Gross purchase cost", f"{premiums @ np.maximum(quantities, 0):,.2f}")
+    right.metric("Sale proceeds", f"{premiums @ np.maximum(-quantities, 0):,.2f}")
     left.metric("Maximum profit", f"{max(0, heights.max() - cost):,.2f}", help="Best P&L at a single expiration price.")
     right.metric("Maximum loss", f"{max(0, cost - heights.min()):,.2f}")
     left.metric("Expected payoff", f"{payoff:,.2f}")
@@ -116,15 +144,17 @@ def render_fem_page():
             st.caption("Edit the payoff heights. The two outer strikes stay at zero.")
             weights = manual_weights(basis)
         else:
-            st.caption("Set R to maximise expected profit. The optimiser updates the weights automatically.")
-            weights = optimised_weights(basis, edge)
+            try:
+                weights = optimised_weights(basis, edge, unit_costs, premiums)
+            except ValueError as error:
+                st.error(f"Could not optimise the portfolio. {error}")
+                return
 
     cost = weights @ unit_costs
     with results:
         st.markdown(f"**{mode} portfolio**")
-        show_metrics(basis, weights, cost, weights @ g)
+        show_metrics(basis, weights, cost, weights @ g, premiums)
         if mode == "Optimal":
-            st.caption("R controls payoff size. Entry cost and maximum loss are unconstrained.")
             if np.allclose(edge, 0, atol=1e-12):
                 st.info("All shapes have effectively zero expected profit. The optimiser returns zero weights.")
 

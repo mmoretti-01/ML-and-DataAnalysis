@@ -49,7 +49,7 @@ def plot_comparison(basis, weights, mode, forecast, market, edge):
     if mode == "Manual":
         curve(3, basis.payoff(prices, weights), "Manual", "#3284ef")
     else:
-        curve(3, basis.payoff(prices, weights), "L² optimal", "#e59328")
+        curve(3, basis.payoff(prices, weights), "Optimal", "#e59328")
         if overlay:
             curve(3, basis.payoff(prices, st.session_state.fem_manual), "Manual", "#3284ef", "dash")
     for strike in (basis.minimum_strike, basis.maximum_strike):

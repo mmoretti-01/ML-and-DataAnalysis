@@ -6,9 +6,10 @@ from plotly.subplots import make_subplots
 
 
 def plot_experiment(basis, weights, distribution, cost, edge):
-    first, second = st.columns(2)
+    first, second, third = st.columns(3)
     show_payoff = first.checkbox("Show gross payoff", value=True)
     show_hats = second.checkbox("Show individual weighted hats")
+    show_calls = third.checkbox("Show call quantities", value=True)
 
     # Plot the central 99% of the forecast and include every strike exactly.
     quantiles = distribution.ppf(np.linspace(0.005, 0.995, 501))
@@ -29,6 +30,19 @@ def plot_experiment(basis, weights, distribution, cost, edge):
     if show_payoff:
         fig.add_scatter(x=prices, y=payoff, name="Gross payoff", mode="lines", line=dict(color="#d69a33", dash="dash"), row=2, col=1)
     fig.add_scatter(x=prices, y=pnl, name="P&L", mode="lines", line=dict(color="#3284ef", width=3), row=2, col=1)
+    if show_calls:
+        quantities = basis.B @ weights
+        active = abs(quantities) > 1e-12
+        calls = quantities[active]
+        strikes = basis.strikes[active]
+        heights = basis.payoff(strikes, weights)
+        markers = dict(size=10, symbol=np.where(calls > 0, "triangle-up", "triangle-down"),
+                       color=np.where(calls > 0, "#0d9488", "#e05d47"))
+        fig.add_scatter(x=strikes, y=heights if show_payoff else heights - cost, customdata=calls,
+                        mode="markers+text" if len(calls) <= 8 else "markers", marker=markers,
+                        text=[f"{q:+.4g}" for q in calls], textposition="top center", cliponaxis=False,
+                        hovertemplate="Calls %{customdata:+.5f} at %{x:,.2f}<extra></extra>", row=2, col=1)
+        st.caption("▲ Buy calls · ▼ Sell calls. Hover over a marker for the signed quantity at that strike.")
     for values, colour in [(np.maximum(weighted, 0), "#0d9488"), (np.minimum(weighted, 0), "#e05d47")]:
         fig.add_scatter(x=prices, y=values, mode="lines", line_color=colour, fill="tozeroy", hoverinfo="skip", row=3, col=1)
     fig.add_scatter(x=prices, y=weighted, name="Weighted P&L", mode="lines", line_width=0, row=3, col=1)
